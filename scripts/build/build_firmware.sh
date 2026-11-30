@@ -157,16 +157,18 @@ apply_overlay() {
         -exec sed -i 's/\r$//' {} +
     echo '  CRLF stripped from shell scripts'
 
-    # Set permissions — init scripts
-    chmod 755 "$HYBRID/etc/init.d/S00audiomute" "$HYBRID/etc/init.d/S01firewall" \
-              "$HYBRID/etc/init.d/S02bootlog"
-
-    # Set permissions — boot scripts
-    chmod 755 "$HYBRID/sbin/mount_partition.sh" "$HYBRID/sbin/auto_wifi_firewall.sh" \
-              "$HYBRID/sbin/start_ap.sh" "$HYBRID/sbin/encore_supervisor.sh"
-
-    # USB RNDIS gadget scripts (modules ship in usr/lib/usbgadget/)
-    chmod 755 "$HYBRID/sbin/usb_gadget.sh" "$HYBRID/sbin/usb_gadget_monitor.sh" 2>/dev/null || true
+    # Set permissions — every overlay file in the executable directories.
+    # cp -a keeps the modes of the checkout, and those carry no exec bit: the
+    # files are committed 644, and a Windows checkout has none to give. An
+    # overlay script that replaces a stock one would otherwise land 644, and
+    # mount_partition.sh runs wpa_supplicant_setup.sh as ./, so without the bit
+    # the WiFi driver never loads (no WiFi, no AP, no Bluetooth MAC).
+    for dir in sbin etc/init.d usr/bin; do
+        [ -d "$REPO_ROOT/rootfs/$dir" ] || continue
+        (cd "$REPO_ROOT/rootfs/$dir" && find . -maxdepth 1 -type f) | while read -r f; do
+            chmod 755 "$HYBRID/$dir/${f#./}"
+        done
+    done
 
     # Install Encore binary from build output
     if [ -f "$ENCORE_BIN" ]; then
@@ -194,9 +196,6 @@ apply_overlay() {
     install -m 644 "$TLS_SRC/cert.pem" "$HYBRID/usr/share/encore/tls/cert.pem"
     install -m 600 "$TLS_SRC/key.pem" "$HYBRID/usr/share/encore/tls/key.pem"
     echo "  Installed TLS fallback pair from $TLS_SRC"
-
-    # Set permissions — binaries
-    chmod 755 "$HYBRID/usr/bin/run-podium.sh" "$HYBRID/usr/bin/i2c_mute"
 
     # Configure ALSA resampler (44.1kHz → 48kHz for Spotify)
     if ! grep -q 'speexrate_best' "$HYBRID/etc/asound.conf" 2>/dev/null; then
