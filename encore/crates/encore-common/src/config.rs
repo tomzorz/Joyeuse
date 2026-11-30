@@ -34,6 +34,8 @@ pub struct EncoreConfigFile {
     pub debug: DebugConfig,
     #[serde(default)]
     pub sense: SenseConfig,
+    #[serde(default)]
+    pub wakeword: WakeWordConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -474,6 +476,81 @@ impl Default for SenseConfig {
     }
 }
 
+/// Where wake words are detected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WakeMode {
+    /// Stream the mics to the Wyoming server at all times and let it detect the
+    /// wake word. Local `words` are ignored.
+    #[default]
+    Remote,
+    /// Detect the `words` on the speaker and stream the mics only for the turn
+    /// that follows a detection.
+    Local,
+}
+
+/// One wake word the speaker listens for in `local` mode.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WakeWordEntry {
+    /// Name sent in the Wyoming `detection` event and shown in logs, e.g. "hey_cortana".
+    pub name: String,
+    /// openWakeWord classifier model: a file name under `/lsync/encore/wakewords/`,
+    /// or an absolute path.
+    pub model: String,
+    /// Model score (0..1) at or above which the word counts as heard.
+    #[serde(default = "default_wake_threshold")]
+    pub threshold: f32,
+    /// Also require the DSP's own "Hey Cortana" trigger within `gate_window_ms` of
+    /// the model hit. Only meaningful for a "hey cortana" model.
+    #[serde(default)]
+    pub dsp_gate: bool,
+    /// Home Assistant pipeline to run for this word; unset = the satellite's default.
+    #[serde(default)]
+    pub pipeline: Option<String>,
+}
+
+/// `[wakeword]`: wake word detection on the speaker.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WakeWordConfig {
+    pub mode: WakeMode,
+    pub words: Vec<WakeWordEntry>,
+    /// Ignore a word for this long after it was detected.
+    pub refractory_ms: u32,
+    /// Largest gap between a DSP trigger and a model hit that still pairs them.
+    pub gate_window_ms: u32,
+}
+
+impl Default for WakeWordConfig {
+    fn default() -> Self {
+        Self {
+            mode: WakeMode::Remote,
+            words: Vec::new(),
+            refractory_ms: 2000,
+            gate_window_ms: 1500,
+        }
+    }
+}
+
+impl WakeWordConfig {
+    /// Words that are actually listened for: none unless the mode is `local`.
+    pub fn active_words(&self) -> &[WakeWordEntry] {
+        match self.mode {
+            WakeMode::Local => &self.words,
+            WakeMode::Remote => &[],
+        }
+    }
+
+    /// Whether any active word needs the DSP's trigger events.
+    pub fn needs_dsp_trigger(&self) -> bool {
+        self.active_words().iter().any(|w| w.dsp_gate)
+    }
+}
+
+fn default_wake_threshold() -> f32 {
+    0.5
+}
+
 fn default_true() -> bool {
     true
 }
@@ -517,6 +594,7 @@ impl Default for EncoreConfigFile {
                 ..Default::default()
             },
             sense: SenseConfig::default(),
+            wakeword: WakeWordConfig::default(),
         }
     }
 }
@@ -771,6 +849,7 @@ mqtt_port = 1883
                 overrides: [("audio".to_string(), "hold".to_string())].into(),
             },
             sense: SenseConfig::default(),
+            wakeword: WakeWordConfig::default(),
         };
 
         let toml_str = toml::to_string_pretty(&original).unwrap();
@@ -994,6 +1073,82 @@ ap_keep_alive = false
         let def = SenseConfig::default();
         assert!(!def.enabled);
         assert_eq!(def.channels, "left");
+    }
+
+    #[test]
+    fn wakeword_defaults_to_remote_with_no_words() {
+        let cfg: EncoreConfigFile = toml::from_str("").unwrap();
+        assert_eq!(cfg.wakeword, WakeWordConfig::default());
+        assert_eq!(cfg.wakeword.mode, WakeMode::Remote);
+        assert!(cfg.wakeword.active_words().is_empty());
+        assert!(!cfg.wakeword.needs_dsp_trigger());
+    }
+
+    #[test]
+    fn wakeword_local_words_parse_with_defaults() {
+        let toml_str = r#"
+[wakeword]
+mode = "local"
+
+[[wakeword.words]]
+name = "hey_cortana"
+model = "hey_cortana.onnx"
+dsp_gate = true
+
+[[wakeword.words]]
+name = "hey_mycroft"
+model = "/lsync/encore/wakewords/hey_mycroft.onnx"
+threshold = 0.7
+pipeline = "Mycroft"
+"#;
+        let cfg: EncoreConfigFile = toml::from_str(toml_str).unwrap();
+        let ww = &cfg.wakeword;
+        assert_eq!(ww.mode, WakeMode::Local);
+        assert_eq!(ww.refractory_ms, 2000); // omitted -> default
+        assert_eq!(ww.active_words().len(), 2);
+        assert_eq!(ww.words[0].threshold, 0.5);
+        assert!(ww.words[0].dsp_gate);
+        assert_eq!(ww.words[0].pipeline, None);
+        assert_eq!(ww.words[1].threshold, 0.7);
+        assert!(!ww.words[1].dsp_gate);
+        assert_eq!(ww.words[1].pipeline.as_deref(), Some("Mycroft"));
+        assert!(ww.needs_dsp_trigger());
+    }
+
+    #[test]
+    fn wakeword_words_are_inactive_in_remote_mode() {
+        let toml_str = r#"
+[[wakeword.words]]
+name = "hey_cortana"
+model = "hey_cortana.onnx"
+dsp_gate = true
+"#;
+        let cfg: EncoreConfigFile = toml::from_str(toml_str).unwrap();
+        assert_eq!(cfg.wakeword.words.len(), 1);
+        assert!(cfg.wakeword.active_words().is_empty());
+        assert!(!cfg.wakeword.needs_dsp_trigger());
+    }
+
+    #[test]
+    fn wakeword_rejects_unknown_mode() {
+        let result = toml::from_str::<EncoreConfigFile>("[wakeword]\nmode = \"cloud\"\n");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn wakeword_round_trips() {
+        let mut cfg = EncoreConfigFile::default();
+        cfg.wakeword.mode = WakeMode::Local;
+        cfg.wakeword.words.push(WakeWordEntry {
+            name: "hey_mycroft".into(),
+            model: "hey_mycroft.onnx".into(),
+            threshold: 0.6,
+            dsp_gate: false,
+            pipeline: Some("Mycroft".into()),
+        });
+        let toml_str = toml::to_string_pretty(&cfg).unwrap();
+        let parsed: EncoreConfigFile = toml::from_str(&toml_str).unwrap();
+        assert_eq!(parsed.wakeword, cfg.wakeword);
     }
 
     #[test]

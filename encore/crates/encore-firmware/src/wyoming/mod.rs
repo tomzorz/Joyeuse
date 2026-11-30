@@ -5,8 +5,27 @@
 //! LLM -> piper). Mic audio comes from the native ALSA capture
 //! pipeline (16kHz mono S16) and is streamed as `audio-chunk` events.
 //! TTS responses play via MixerSlot.
+//!
+//! HA runs a pipeline only when the satellite asks for one with `run-pipeline`.
+//! In remote wake mode the satellite streams at all times and asks once for a
+//! pipeline that starts at HA's wake word stage and restarts after every turn.
+//! In local wake mode the speaker detects the wake word itself and streams only
+//! for the turn: `detection`, then `run-pipeline` from the ASR stage.
 
 pub mod protocol;
+
+/// Why the satellite starts a pipeline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PipelineTrigger {
+    /// The voice button: skip wake word detection and listen right away.
+    PushToTalk,
+    /// A wake word accepted on the speaker.
+    WakeWord {
+        name: String,
+        /// HA pipeline configured for this word; None = the satellite's default.
+        pipeline: Option<String>,
+    },
+}
 
 #[cfg(target_os = "linux")]
 use crate::audio::capture::CaptureConsumer;
@@ -52,6 +71,16 @@ const MIC_CHANNELS: u16 = 1;
 #[cfg(target_os = "linux")]
 const MIXER_RATE: u32 = 48000;
 
+/// Longest a local-wake turn streams the mic if HA never ends it.
+#[cfg(target_os = "linux")]
+const MAX_LOCAL_TURN: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Remote mode: wait this long after a pipeline error before asking HA for the
+/// wake-stage pipeline again. HA stops restarting a failed pipeline and waits for
+/// the satellite; asking at once would spin if the pipeline keeps failing.
+#[cfg(target_os = "linux")]
+const ERROR_REARM_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Wyoming voice satellite subsystem.
 #[cfg(target_os = "linux")]
 pub struct WyomingSubsystem {
@@ -61,8 +90,10 @@ pub struct WyomingSubsystem {
     mic_rx: Option<CaptureConsumer>,
     voice_cmd_tx: Option<tokio::sync::mpsc::Sender<VoiceCmd>>,
     led_tx: Option<tokio::sync::mpsc::Sender<crate::led::LedCmd>>,
-    trigger_rx: Option<tokio::sync::mpsc::Receiver<()>>,
+    trigger_rx: Option<tokio::sync::mpsc::Receiver<PipelineTrigger>>,
     suspend_rx: Option<tokio::sync::watch::Receiver<bool>>,
+    /// Local wake mode with these wake word names; None = remote wake mode.
+    local_wake_words: Option<Vec<String>>,
 }
 
 #[cfg(target_os = "linux")]
@@ -74,7 +105,7 @@ impl WyomingSubsystem {
         port: Option<u16>,
         name: Option<String>,
         led_tx: Option<tokio::sync::mpsc::Sender<crate::led::LedCmd>>,
-        trigger_rx: Option<tokio::sync::mpsc::Receiver<()>>,
+        trigger_rx: Option<tokio::sync::mpsc::Receiver<PipelineTrigger>>,
     ) -> Self {
         Self {
             port: port.unwrap_or(DEFAULT_PORT),
@@ -85,12 +116,19 @@ impl WyomingSubsystem {
             led_tx,
             trigger_rx,
             suspend_rx: None,
+            local_wake_words: None,
         }
     }
 
     /// Set the suspend channel for group sync (follower mode pauses Wyoming).
     pub fn set_suspend_rx(&mut self, rx: tokio::sync::watch::Receiver<bool>) {
         self.suspend_rx = Some(rx);
+    }
+
+    /// Switch to local wake mode: the speaker detects `words` and streams only for
+    /// the turn after a detection. Push-to-talk works with an empty list too.
+    pub fn set_local_wake(&mut self, words: Vec<String>) {
+        self.local_wake_words = Some(words);
     }
 }
 
@@ -163,6 +201,7 @@ impl Subsystem for WyomingSubsystem {
                                 &self.name, self.slot.clone(),
                                 mic_rx, self.voice_cmd_tx.clone(),
                                 self.led_tx.clone(), trigger_rx,
+                                self.local_wake_words.clone(),
                             );
                             match session.run(&mut reader, write_half, &ctx).await {
                                 Ok(()) => info!("Wyoming: session ended normally"),
@@ -216,10 +255,20 @@ struct Session {
     mic_rx: Option<CaptureConsumer>,
     voice_cmd_tx: Option<tokio::sync::mpsc::Sender<VoiceCmd>>,
     led_tx: Option<tokio::sync::mpsc::Sender<crate::led::LedCmd>>,
-    trigger_rx: Option<tokio::sync::mpsc::Receiver<()>>,
+    trigger_rx: Option<tokio::sync::mpsc::Receiver<PipelineTrigger>>,
     tts_rate: u32,
     muted: bool,
     streaming: bool,
+    /// Local wake mode with these wake word names; None = remote wake mode.
+    local_wake_words: Option<Vec<String>>,
+    /// Whether mic audio goes to HA. Always in remote mode; in local mode only
+    /// from a trigger until HA ends the turn (or `MAX_LOCAL_TURN` passes).
+    mic_open: bool,
+    /// Remote mode: a push-to-talk turn replaced the wake-stage pipeline, which
+    /// gets requested again once the turn ends.
+    rearm_wake: bool,
+    /// Remote mode: when to ask for the wake-stage pipeline again after an error.
+    rearm_at: Option<tokio::time::Instant>,
 }
 
 #[cfg(target_os = "linux")]
@@ -230,7 +279,8 @@ impl Session {
         mic_rx: Option<CaptureConsumer>,
         voice_cmd_tx: Option<tokio::sync::mpsc::Sender<VoiceCmd>>,
         led_tx: Option<tokio::sync::mpsc::Sender<crate::led::LedCmd>>,
-        trigger_rx: Option<tokio::sync::mpsc::Receiver<()>>,
+        trigger_rx: Option<tokio::sync::mpsc::Receiver<PipelineTrigger>>,
+        local_wake_words: Option<Vec<String>>,
     ) -> Self {
         Self {
             name: name.to_string(),
@@ -242,6 +292,10 @@ impl Session {
             tts_rate: 22050,
             muted: false,
             streaming: false,
+            mic_open: local_wake_words.is_none(),
+            local_wake_words,
+            rearm_wake: false,
+            rearm_at: None,
         }
     }
 
@@ -305,19 +359,43 @@ impl Session {
 
     /// Respond with satellite capabilities.
     ///
-    /// Empty wake/asr/tts lists tell HA to use its own pipeline
-    /// services for all processing including wake word detection.
+    /// Empty asr/tts lists tell HA to use its own pipeline services. In remote
+    /// wake mode the wake list is empty too, so HA detects the wake word; in local
+    /// mode it lists the speaker's own words, which HA uses to turn a `detection`
+    /// name into its phrase and to deconflict satellites that heard the same one.
     async fn send_info(&self, writer: &mut OwnedWriteHalf) -> Result<()> {
+        // HA's wyoming dataclasses require attribution/installed (verified via
+        // Info.from_event introspection + a parse test): without them,
+        // Info.from_event raises and the integration setup fails ("missing required
+        // arguments 'attribution' and 'installed'"). Optional fields are sent as
+        // explicit nulls for the same reason.
+        let attribution =
+            json!({ "name": "Encore", "url": "https://github.com/ScottNorton/Encore" });
+        let wake = match &self.local_wake_words {
+            Some(words) => vec![json!({
+                "name": "encore",
+                "attribution": attribution,
+                "installed": true,
+                "description": "Wake word detection on the speaker",
+                "version": null,
+                "models": words.iter().map(|w| json!({
+                    "name": w,
+                    "attribution": attribution,
+                    "installed": true,
+                    "description": null,
+                    "version": null,
+                    "languages": [],
+                    "phrase": w.replace('_', " "),
+                })).collect::<Vec<_>>(),
+            })],
+            None => Vec::new(),
+        };
         let info = WyomingEvent::new(
             "info",
             json!({
                 "satellite": {
                     "name": self.name,
-                    // HA's wyoming `Satellite` dataclass requires these (verified via
-                    // Info.from_event introspection + a parse test): without
-                    // attribution/installed, Info.from_event raises and the integration
-                    // setup fails ("missing required arguments 'attribution' and 'installed'").
-                    "attribution": { "name": "Encore", "url": "https://github.com/ScottNorton/Encore" },
+                    "attribution": attribution,
                     "installed": true,
                     "description": null,
                     "version": null,
@@ -331,7 +409,7 @@ impl Session {
                 "tts": [],
                 "handle": [],
                 "intent": [],
-                "wake": [],
+                "wake": wake,
             }),
         );
         write_event(writer, &info).await?;
@@ -346,6 +424,59 @@ impl Session {
         }
     }
 
+    /// Remote wake mode: ask HA for a pipeline that starts at its wake word stage
+    /// and restarts after every turn. HA ignores satellite audio until asked.
+    async fn request_wake_pipeline(&mut self, writer: &mut OwnedWriteHalf) -> Result<()> {
+        self.rearm_wake = false;
+        self.rearm_at = None;
+        let pipeline = WyomingEvent::new(
+            "run-pipeline",
+            json!({ "start_stage": "wake", "end_stage": "tts", "restart_on_end": true }),
+        );
+        write_event(writer, &pipeline).await?;
+        debug!("Wyoming: requested a wake-stage pipeline");
+        Ok(())
+    }
+
+    /// Start a turn at HA's ASR stage: the wake word was heard on the speaker,
+    /// or the voice button skipped it.
+    async fn start_pipeline(
+        &mut self,
+        trigger: PipelineTrigger,
+        writer: &mut OwnedWriteHalf,
+    ) -> Result<()> {
+        let local = self.local_wake_words.is_some();
+        if local && (self.mic_open || self.muted) {
+            debug!("Wyoming: {:?} ignored, a turn is in progress", trigger);
+            return Ok(());
+        }
+        let mut data = json!({ "start_stage": "asr", "end_stage": "tts", "restart_on_end": false });
+        if let PipelineTrigger::WakeWord { name, pipeline } = &trigger {
+            write_event(
+                writer,
+                &WyomingEvent::new("detection", json!({ "name": name })),
+            )
+            .await?;
+            if let Some(pipeline) = pipeline {
+                data["name"] = json!(pipeline);
+            }
+        }
+        info!("Wyoming: {:?}, sending run-pipeline from ASR", trigger);
+        write_event(writer, &WyomingEvent::new("run-pipeline", data)).await?;
+        self.mic_open = true;
+        // In remote mode this turn replaced the wake-stage pipeline.
+        self.rearm_wake = !local;
+        Ok(())
+    }
+
+    /// Local mode: HA has what it needs from the mic; stop streaming until the
+    /// next trigger. Remote mode streams regardless.
+    fn close_local_mic(&mut self) {
+        if self.local_wake_words.is_some() {
+            self.mic_open = false;
+        }
+    }
+
     // ── Streaming ──
 
     async fn streaming_loop(
@@ -356,13 +487,24 @@ impl Session {
     ) -> Result<()> {
         self.streaming = true;
 
-        info!("Wyoming: streaming started (capture pipeline)");
+        if self.local_wake_words.is_some() {
+            info!("Wyoming: streaming started (local wake, mic closed until a trigger)");
+        } else {
+            info!("Wyoming: streaming started (remote wake)");
+            self.request_wake_pipeline(writer).await?;
+        }
 
         // Extract owned resources to avoid borrow conflict with self in tokio::select!
         let mut trigger_rx = self.trigger_rx.take();
         let mut mic_rx = self.mic_rx.take();
+        // Local mode: when the open mic gets closed if HA never ends the turn.
+        let mut turn_deadline: Option<tokio::time::Instant> = None;
 
         while self.streaming {
+            if !self.mic_open {
+                turn_deadline = None;
+            }
+            let rearm_at = self.rearm_at;
             tokio::select! {
                 mic_data = async {
                     if let Some(ref mut consumer) = mic_rx {
@@ -372,7 +514,7 @@ impl Session {
                     }
                 } => {
                     match mic_data {
-                        Some(samples) if !self.muted => {
+                        Some(samples) if !self.muted && self.mic_open => {
                             // Convert i16 samples to raw bytes for Wyoming audio-chunk
                             let bytes: Vec<u8> = samples.iter()
                                 .flat_map(|s| s.to_le_bytes())
@@ -391,7 +533,7 @@ impl Session {
                                 break;
                             }
                         }
-                        Some(_) => {} // muted, discard
+                        Some(_) => {} // muted or mic closed, discard
                         None => {
                             warn!("Wyoming: mic capture channel closed");
                             break;
@@ -427,13 +569,36 @@ impl Session {
                         std::future::pending().await
                     }
                 } => {
-                    if trigger.is_some() {
-                        info!("Wyoming: PTT trigger received, sending run-pipeline");
-                        let pipeline = WyomingEvent::new("run-pipeline", json!({
-                            "start_stage": "wake",
-                            "end_stage": "tts",
-                        }));
-                        write_event(writer, &pipeline).await.ok();
+                    if let Some(trigger) = trigger {
+                        if let Err(e) = self.start_pipeline(trigger, writer).await {
+                            warn!("Wyoming: starting a pipeline failed: {}, disconnecting", e);
+                            break;
+                        }
+                        if self.local_wake_words.is_some() && self.mic_open {
+                            turn_deadline = Some(tokio::time::Instant::now() + MAX_LOCAL_TURN);
+                        }
+                    }
+                }
+                _ = async {
+                    match turn_deadline {
+                        Some(deadline) => tokio::time::sleep_until(deadline).await,
+                        None => std::future::pending().await,
+                    }
+                } => {
+                    warn!("Wyoming: HA did not end the turn within {:?}, closing the mic", MAX_LOCAL_TURN);
+                    self.mic_open = false;
+                    write_event(writer, &WyomingEvent::new("audio-stop", json!({}))).await.ok();
+                    self.send_voice_cmd(VoiceCmd::Abort);
+                }
+                _ = async {
+                    match rearm_at {
+                        Some(at) => tokio::time::sleep_until(at).await,
+                        None => std::future::pending().await,
+                    }
+                } => {
+                    if let Err(e) = self.request_wake_pipeline(writer).await {
+                        warn!("Wyoming: re-requesting the wake pipeline failed: {}, disconnecting", e);
+                        break;
                     }
                 }
             }
@@ -495,6 +660,7 @@ impl Session {
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
                 info!("Wyoming: STT \"{}\"", text);
+                self.close_local_mic();
             }
 
             "audio-start" => {
@@ -546,6 +712,9 @@ impl Session {
                 self.send_led(crate::led::LedCmd::Animate(
                     encore_common::protocol::LedAnimation::Off,
                 ));
+                if self.rearm_wake {
+                    self.request_wake_pipeline(writer).await?;
+                }
             }
 
             "run-pipeline" => {
@@ -573,6 +742,7 @@ impl Session {
 
             "run-satellite" => {
                 debug!("Wyoming: re-run (already streaming)");
+                self.close_local_mic();
             }
 
             "describe" => {
@@ -587,6 +757,10 @@ impl Session {
                     .unwrap_or("");
                 warn!("Wyoming: HA error: {}", text);
                 self.muted = false;
+                self.close_local_mic();
+                if self.local_wake_words.is_none() {
+                    self.rearm_at = Some(tokio::time::Instant::now() + ERROR_REARM_DELAY);
+                }
                 self.send_voice_cmd(VoiceCmd::Abort);
                 // Play the dedicated error animation once (stock state "voice:error"),
                 // then playback ends and the ring falls back to the idle animation.

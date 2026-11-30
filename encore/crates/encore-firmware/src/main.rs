@@ -245,7 +245,7 @@ async fn main() -> anyhow::Result<()> {
         if let Some(ref tx) = led_tx {
             audio.set_led_tx(tx.clone());
         }
-        {
+        let wake_cfg = {
             let cfg = encore_common::config::EncoreConfigFile::load(std::path::Path::new(
                 "/lsync/encore/config.toml",
             ))
@@ -253,7 +253,16 @@ async fn main() -> anyhow::Result<()> {
             audio.apply_power_config(&cfg.audio);
             audio.apply_eq_config(&cfg.eq);
             audio.apply_drc_config(&cfg.drc);
-        }
+            cfg.wakeword
+        };
+        // The DSP's "Hey Cortana" triggers, for wake words gated on them.
+        let dsp_trigger_rx = if wake_cfg.needs_dsp_trigger() {
+            let (tx, rx) = mpsc::channel::<()>(4);
+            audio.set_dsp_trigger_tx(tx);
+            Some(rx)
+        } else {
+            None
+        };
 
         // Create MixerSlots for each audio consumer BEFORE starting audio subsystem
         let spotify_slot = audio.add_source().slot;
@@ -642,11 +651,12 @@ async fn main() -> anyhow::Result<()> {
 
         // ── Wyoming voice satellite ──
         let wyoming_led_tx = led_tx.clone();
-        let (wyoming_trigger_tx, wyoming_trigger_rx) = mpsc::channel::<()>(4);
+        // Pipeline starts: push-to-talk from the button task, wake words from the
+        // voice session.
+        let (wyoming_trigger_tx, wyoming_trigger_rx) = mpsc::channel::<wyoming::PipelineTrigger>(4);
 
-        // Voice session channels (VoiceCmd feedback from Wyoming → voice session)
+        // Voice session channel (VoiceCmd feedback from Wyoming → voice session)
         let (voice_cmd_tx, voice_cmd_rx) = mpsc::channel::<wakeword::VoiceCmd>(8);
-        let (voice_event_tx, _voice_event_rx) = mpsc::channel::<wakeword::VoiceEvent>(8);
 
         {
             let mut wyoming_sub = wyoming::WyomingSubsystem::new(
@@ -659,20 +669,27 @@ async fn main() -> anyhow::Result<()> {
                 Some(wyoming_trigger_rx),
             );
             wyoming_sub.set_suspend_rx(wyoming_suspend_rx);
+            if wake_cfg.mode == encore_common::config::WakeMode::Local {
+                wyoming_sub.set_local_wake(wake_cfg.words.iter().map(|w| w.name.clone()).collect());
+            }
             mgr.start(Box::new(wyoming_sub));
         }
 
         // Voice session task — wake word detection + session state machine
         {
             let led_tx_voice = led_tx.clone();
-            let detector = Box::new(wakeword::detector::StubDetector);
+            let trigger_tx_voice = wyoming_trigger_tx.clone();
+            let detector = wakeword::load_detector(&wake_cfg);
+            let arbiter = wakeword::Arbiter::new(&wake_cfg);
             tokio::spawn(async move {
                 wakeword::voice_session_task(
                     wakeword_mic,
                     voice_cmd_rx,
-                    voice_event_tx,
+                    dsp_trigger_rx,
+                    trigger_tx_voice,
                     led_tx_voice,
                     detector,
+                    arbiter,
                 )
                 .await;
             });
@@ -811,7 +828,8 @@ async fn main() -> anyhow::Result<()> {
                                     repeat: true,
                                 });
                             }
-                            let _ = wyoming_trigger_tx.try_send(());
+                            let _ =
+                                wyoming_trigger_tx.try_send(wyoming::PipelineTrigger::PushToTalk);
                         }
                         led::ButtonAction::MicToggle => {
                             let current = mic_muted.load(std::sync::atomic::Ordering::Relaxed);

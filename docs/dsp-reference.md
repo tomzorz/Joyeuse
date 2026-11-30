@@ -1044,13 +1044,18 @@ What works:
 
 - Firmware upload over SPI, following the stock register and GPIO sequence
 - Commands: volume, mic mute, version query, memory dump
-- Event reception by polling (200 ms interval): the `DSP_BOOTUP` event gates the unmute
-  sequence at boot, and version and memory-dump responses arrive the same way
+- Version and memory-dump responses
+- Unsolicited event reception by polling, opt-in (below). The boot sequence does not wait
+  for `DSP_BOOTUP`; it unmutes after a fixed 2 s delay
 
-The stock firmware's wake word events (`TRIGGER_FOUND` and friends) can arrive through the
-same polling path, but Encore does not act on them: the voice pipeline captures the DSP's
-beamformed output through ALSA (`audio/capture.rs`) and leaves wake word detection to the
-ARM side.
+Event polling is off unless a `dsp_gate` wake word is configured (see `[wakeword]` in the
+[configuration reference](config-reference.md)) or `ENCORE_DSP_EVENTS=1` is set, because it
+exports the flow-control GPIOs and changes the SPI handshake, which still needs validation
+on hardware. When it is on, the audio subsystem polls every 200 ms, as the stock client did,
+and forwards `TRIGGER_FOUND` to the wake word arbiter. A trigger never counts on its own:
+the stock speaker re-checked every one on the ARM with Microsoft's keyword spotter, so a
+`dsp_gate` word needs an openWakeWord model hit on the beamformed stream within the gate
+window as well.
 
 ### Files
 

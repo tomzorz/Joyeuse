@@ -43,7 +43,7 @@ the device works and pick up where the current work stops.
 | Multi-speaker groups, WireGuard VPN, desktop/Android app | Implemented, lightly tested |
 | Home Assistant (MQTT) | Proof of concept: tested against a live Home Assistant instance with a single speaker. Group entities untested |
 | Wyoming voice satellite | Implemented, **not yet validated end-to-end against a live instance** |
-| Wake word detection | Framework only. The built-in detector is a stub that never triggers; it needs a real engine |
+| Wake word detection | openWakeWord models on the speaker through tract, scores checked against openWakeWord's Python; **not yet validated on hardware**, and models are user-supplied |
 | Linux 6.1 kernel via kexec | Research in progress, documented in [docs/kernel-porting.md](docs/kernel-porting.md) |
 
 Bug reports from other hardware are among the most useful contributions this project can get.
@@ -131,6 +131,12 @@ The speaker runs a [Wyoming protocol](https://www.home-assistant.io/integrations
 satellite on port 10700. Microphone audio comes from the DSP's beamformed output through a
 native ALSA capture path. Speech-to-text and text-to-speech run on your Home Assistant server.
 
+The wake word is detected either by Home Assistant, with the microphones streaming to it at
+all times, or on the speaker with openWakeWord models, streaming only for the turn after a
+detection. Each wake word can start its own Home Assistant pipeline, and "Hey Cortana" can use
+the DSP's built-in detector as a first stage, as the stock speaker did. See
+[docs/wakeword.md](docs/wakeword.md).
+
 ### LED Ring
 
 Control of 13 RGB LEDs (12 ring + 1 center) at 30 fps through the MCU, plus the Bluetooth
@@ -191,7 +197,7 @@ about 20% across both cores.
 | VPN | WireGuard tunnel via boringtun | |
 | LED | Ring animations at 30 fps, MCU button events | |
 | Group | Multi-speaker synchronized playback | |
-| Wake Word | Detection framework (stub detector, needs an engine) | |
+| Wake Word | openWakeWord detection (tract), DSP trigger pairing, voice session state | |
 
 Subsystems marked auto-restart recover from crashes automatically. The audio mixer is
 lock-free (ring buffers, no mutexes on the real-time path) and mixes four sources with
@@ -299,6 +305,7 @@ Guides for using and building Encore:
 | [USB Access](docs/usb-access.md) | Reach the speaker over USB at `10.55.55.1` (dashboard, SSH, recovery) |
 | [Configuration](docs/config-reference.md) | Complete config.toml reference |
 | [Home Assistant](docs/home-assistant.md) | MQTT setup, entities, example automations |
+| [Wake Words](docs/wakeword.md) | Wake word models, the DSP's "Hey Cortana" stage, tuning |
 | [Groups](docs/groups.md) | Multi-speaker playback setup |
 | [Desktop & Mobile App](docs/app.md) | App usage and builds |
 | [Troubleshooting](docs/troubleshooting.md) | Common issues, crash diagnostics, recovery |
@@ -336,7 +343,8 @@ Contributions are welcome: code, documentation, testing on other hardware revisi
 hardware discoveries. See [CONTRIBUTING.md](CONTRIBUTING.md). Areas where help matters most:
 
 - **Audio sources**: AirPlay, DLNA, Chromecast Audio
-- **Wake word**: the detection framework needs a real engine (openWakeWord or similar)
+- **Wake word**: testing on more speakers and rooms, and word models trained on data with
+  licences clean enough to ship
 - **DSP**: custom audio processing on the ADSP-21489 (the toolchain for it is in this repo)
 - **Testing**: Home Assistant and Wyoming end-to-end validation, other hardware revisions
 

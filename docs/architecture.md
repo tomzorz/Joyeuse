@@ -52,7 +52,7 @@ Encore is a single binary that handles all device functionality. Each subsystem 
 | `vpn/` | WireGuard via boringtun (userspace TUN) | no |
 | `led.rs` | LED animation (13 of 15 LEDs controlled, 30fps), MCU events | no |
 | `group/` | Multi-speaker sync: mDNS discovery, leader/follower, clock sync, jitter buffer | no |
-| `wakeword/` | Wake word framework (pluggable detector trait, stub currently) | no |
+| `wakeword/` | Wake word detection (openWakeWord via tract, DSP trigger pairing) and the voice session | no |
 
 ### Hardware Constraints
 
@@ -167,7 +167,7 @@ Encore includes a pluggable wake word detection framework in the `wakeword/` sub
 
 The detection engine is abstracted behind a `WakeWordDetector` trait that accepts 16 kHz mono S16 (signed 16-bit) audio samples and returns an optional detection result. Any engine that implements this trait can be plugged into Encore without modifying the subsystem wiring.
 
-The current implementation uses a **stub detector** that always returns `None` -- it never triggers. This allows the framework to compile and run without pulling in a real inference engine.
+`OwwDetector` (`wakeword/oww.rs`) runs openWakeWord models through tract, all configured words sharing one feature pipeline. The stub detector, which never triggers, stands in when no words are configured or their models fail to load. Between the detector and the voice session sits the `Arbiter`, which applies each word's refractory period and pairs "Hey Cortana" model hits with the DSP's own trigger. See [Wake Words](wakeword.md).
 
 ### Voice Session State Machine
 

@@ -71,6 +71,15 @@ enabled = false
 # server_host = "ha.local"
 # server_port = 10300
 
+[wakeword]
+mode = "remote"
+refractory_ms = 2000
+gate_window_ms = 1500
+# [[wakeword.words]]
+# name = "hey_cortana"
+# model = "hey_cortana.onnx"
+# dsp_gate = true
+
 [network]
 # wifi_ssid = "MyNetwork"
 # wifi_password = "secret"
@@ -279,6 +288,31 @@ Wyoming voice satellite protocol for Home Assistant voice pipelines.
 | `server_port` | u16 or null    | *unset* | Wyoming server port (typically `10300`). |
 
 Wyoming changes currently require a reboot.
+
+---
+
+### `[wakeword]`
+
+Where the wake word is detected. In `remote` mode the speaker streams its microphones to Home Assistant at all times and asks it for a pipeline that starts at HA's own wake word stage. In `local` mode the speaker listens for the configured `words` itself and streams only for the turn that follows a detection: it sends `detection` and starts the pipeline at speech-to-text. The voice button starts a turn in either mode.
+
+| Field            | Type   | Default    | Description |
+|------------------|--------|------------|-------------|
+| `mode`           | string | `"remote"` | `"remote"` or `"local"`. Words are ignored in `remote` mode. |
+| `refractory_ms`  | u32    | `2000`     | Ignore a word for this long after it was detected. |
+| `gate_window_ms` | u32    | `1500`     | Largest gap between the DSP's trigger and a model hit that still pairs them (see `dsp_gate`). |
+| `words`          | array  | empty      | The wake words, one `[[wakeword.words]]` table each (below). |
+
+Each `[[wakeword.words]]` entry:
+
+| Field       | Type           | Default | Description |
+|-------------|----------------|---------|-------------|
+| `name`      | string         | —       | Name sent to Home Assistant in the `detection` event, e.g. `"hey_cortana"`. Underscores become spaces in the phrase the satellite advertises. |
+| `model`     | string         | —       | openWakeWord classifier model: a file name under `/lsync/encore/wakewords/`, or an absolute path. |
+| `threshold` | f32            | `0.5`   | Model score (0 to 1) at or above which the word counts as heard. |
+| `dsp_gate`  | bool           | `false` | Also require the DSP's built-in "Hey Cortana" trigger within `gate_window_ms` of the model hit. Only meaningful for a "hey cortana" model: the stock speaker used the DSP's detector as a first stage too, and it alone false-triggers too easily. Turns DSP event polling on. |
+| `pipeline`  | string or null | *unset* | Home Assistant pipeline to run for this word; unset uses the satellite's pipeline. |
+
+The models, how detection works and how to tune it are in [Wake Words](wakeword.md). Wake word changes currently require a reboot.
 
 ---
 

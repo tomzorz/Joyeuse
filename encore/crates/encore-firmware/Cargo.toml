@@ -39,6 +39,7 @@ microfft.workspace = true
 rcgen.workspace = true
 time.workspace = true
 x509-parser.workspace = true
+tract-onnx.workspace = true
 
 [build-dependencies]
 cc = "1"

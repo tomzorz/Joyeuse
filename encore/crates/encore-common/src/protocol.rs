@@ -1013,6 +1013,8 @@ impl EncoreConfig {
             },
             // Sense is not dashboard-editable; preserve whatever is on disk.
             sense: existing.sense.clone(),
+            // Neither is the wake word setup.
+            wakeword: existing.wakeword.clone(),
         }
     }
 }
@@ -1729,6 +1731,7 @@ mod tests {
                 ..Default::default()
             },
             sense: crate::config::SenseConfig::default(),
+            wakeword: crate::config::WakeWordConfig::default(),
         };
 
         let proto = EncoreConfig::from_file(&file_cfg);
@@ -2175,6 +2178,30 @@ mod tests {
             merged.network.wifi_password.as_deref(),
             Some("existingpass")
         );
+    }
+
+    #[test]
+    fn to_file_merge_preserves_wakeword_setup() {
+        use crate::config::*;
+        // A SaveConfig from the dashboard must not reset the file-only wake word setup.
+        let existing = EncoreConfigFile {
+            wakeword: WakeWordConfig {
+                mode: WakeMode::Local,
+                words: vec![WakeWordEntry {
+                    name: "hey_cortana".into(),
+                    model: "hey_cortana.onnx".into(),
+                    threshold: 0.5,
+                    dsp_gate: true,
+                    pipeline: None,
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let proto = EncoreConfig::from_file(&EncoreConfigFile::default());
+
+        let merged = proto.to_file_merge(&existing);
+        assert_eq!(merged.wakeword, existing.wakeword);
     }
 
     #[test]

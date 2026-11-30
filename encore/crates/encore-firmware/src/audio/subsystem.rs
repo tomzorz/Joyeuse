@@ -9,7 +9,7 @@ use crate::audio::capture::{CaptureChannel, CaptureConsumer, CaptureManager};
 use crate::audio::mixer::MixerSlot;
 use crate::audio::pcm::{AlsaPcm, PcmConfig};
 use crate::mcu::dac::Dac;
-use crate::mcu::dsp::Dsp;
+use crate::mcu::dsp::{Dsp, DspEvent};
 use crate::mcu::io_expander::IoExpander;
 use crate::subsystem::{Subsystem, SubsystemContext};
 use anyhow::{Context, Result};
@@ -306,6 +306,9 @@ pub struct AudioSubsystem {
     eq_boot_preset: Option<encore_common::protocol::EqPreset>,
     /// Loudest DAC register the volume knob may reach (loudness cap, from config).
     max_volume_reg: u8,
+    /// Receives the DSP's "Hey Cortana" trigger events; setting it turns DSP
+    /// event polling on.
+    dsp_trigger_tx: Option<mpsc::Sender<()>>,
 }
 
 impl AudioSubsystem {
@@ -339,6 +342,7 @@ impl AudioSubsystem {
             // Overwritten by apply_power_config at boot; this fallback matches the
             // calibrated config default (0x37) so it's never louder than intended.
             max_volume_reg: 0x37,
+            dsp_trigger_tx: None,
         }
     }
 
@@ -420,6 +424,12 @@ impl AudioSubsystem {
     /// Set the LED command channel (for the mic-mute ring indicator).
     pub fn set_led_tx(&mut self, tx: mpsc::Sender<crate::led::LedCmd>) {
         self.led_tx = Some(tx);
+    }
+
+    /// Forward the DSP's "Hey Cortana" triggers to the wake word arbiter. This
+    /// turns DSP event polling on, which `ENCORE_DSP_EVENTS` otherwise gates.
+    pub fn set_dsp_trigger_tx(&mut self, tx: mpsc::Sender<()>) {
+        self.dsp_trigger_tx = Some(tx);
     }
 
     /// Register an audio source and get a MixerSlot for pushing samples.
@@ -609,9 +619,11 @@ impl Subsystem for AudioSubsystem {
         // Optional DSP event draining (bootup/trigger/dac-gain/error events).
         // Off by default: enabling exports the DSP flow-control GPIOs and changes the
         // SPI handshake, which needs on-device validation before it can be the default.
-        // ponytail: env flag, not config — promote to config + bootup-gated unmute once
-        // verified on hardware. Set ENCORE_DSP_EVENTS=1 to drain events into the log.
-        let dsp_events_enabled = std::env::var("ENCORE_DSP_EVENTS").is_ok();
+        // On when a DSP-gated wake word is configured (set_dsp_trigger_tx), or with
+        // ENCORE_DSP_EVENTS=1 to drain events into the log.
+        // ponytail: promote to the default + bootup-gated unmute once verified on hardware.
+        let dsp_events_enabled =
+            self.dsp_trigger_tx.is_some() || std::env::var("ENCORE_DSP_EVENTS").is_ok();
         if dsp_events_enabled {
             match dsp.init_gpio() {
                 Ok(()) => info!("Audio: DSP event draining enabled (GPIO 12 data-ready)"),
@@ -752,6 +764,9 @@ impl Subsystem for AudioSubsystem {
 
         // Power state management
         let mut power_tick = tokio::time::interval(std::time::Duration::from_secs(1));
+        // The stock dsp-client polled for DSP events every 200 ms.
+        let mut dsp_event_tick = tokio::time::interval(std::time::Duration::from_millis(200));
+        dsp_event_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         power_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut idle_elapsed_secs = 0u32;
 
@@ -764,13 +779,22 @@ impl Subsystem for AudioSubsystem {
         // Command loop
         loop {
             tokio::select! {
-                _ = power_tick.tick() => {
-                    // Drain any unsolicited DSP events (opt-in; see ENCORE_DSP_EVENTS).
-                    if dsp_events_enabled {
-                        while let Ok(Some(ev)) = dsp.poll_event() {
-                            info!("Audio: DSP event {:?}", ev);
+                // Drain unsolicited DSP events (opt-in, see dsp_events_enabled). An idle
+                // poll is one GPIO read; only a pending event costs an SPI transfer.
+                _ = dsp_event_tick.tick(), if dsp_events_enabled => {
+                    while let Ok(Some(ev)) = dsp.poll_event() {
+                        match ev {
+                            DspEvent::TriggerFound => {
+                                info!("Audio: DSP wake word trigger");
+                                if let Some(tx) = &self.dsp_trigger_tx {
+                                    let _ = tx.try_send(());
+                                }
+                            }
+                            other => info!("Audio: DSP event {:?}", other),
                         }
                     }
+                }
+                _ = power_tick.tick() => {
                     // Thermal protection: while overheating, hold the amp muted and skip
                     // power-state transitions (the only paths that would unmute it).
                     if self.thermal_throttle.load(Ordering::Relaxed) {

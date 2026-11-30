@@ -51,6 +51,9 @@ rcgen = { version = "0.14", default-features = false, features = ["pem", "ring",
 time = "0.3"
 # Already in the build through rcgen; used directly to read certificate dates.
 x509-parser = { version = "0.18", default-features = false }
+# Wake word inference: openWakeWord's ONNX models, pure Rust so it cross-compiles
+# with the zig/musl build.
+tract-onnx = "0.23"
 
 [profile.dev]
 panic = "unwind"
@@ -65,6 +68,11 @@ panic = "unwind"
 # web-sys is enormous — needs more codegen units to avoid rustc crash on Windows
 [profile.release.package.web-sys]
 codegen-units = 16
+
+# Wake word inference runs every 80 ms; the size-optimised default slows tract's
+# compute paths for little saving.
+[profile.release.package.tract-linalg]
+opt-level = 3
 
 # librespot-audio 0.8.0 patched with upstream PR #1722 (CDN failover). librespot
 # 0.8.0 tries only the first CDN URL Spotify returns for a track; when a node
