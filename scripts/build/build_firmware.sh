@@ -207,6 +207,17 @@ apply_overlay() {
     ln -s /lsync/encore/ssh "$HYBRID/.ssh"
     echo "  Linked /.ssh to /lsync/encore/ssh"
 
+    # SSH host keys of the speaker's own. Stock init.rc starts Dropbear with
+    # /etc/rsa_host_key, one key shared by every Invoke; start_dropbear.sh makes
+    # keys per speaker on first boot. Fail the build if the stock line changed
+    # rather than ship the shared key unnoticed.
+    sed -i 's|^service sshd /bin/logwrapper /usr/sbin/dropbear -r /etc/rsa_host_key -F -E -B$|service sshd /bin/logwrapper /sbin/start_dropbear.sh|' "$HYBRID/init.rc"
+    if ! grep -q '^service sshd /bin/logwrapper /sbin/start_dropbear.sh$' "$HYBRID/init.rc"; then
+        echo "ERROR: init.rc has no stock sshd service line to replace" >&2
+        exit 1
+    fi
+    echo "  init.rc starts Dropbear with per-device host keys"
+
     # Configure ALSA resampler (44.1kHz → 48kHz for Spotify)
     if ! grep -q 'speexrate_best' "$HYBRID/etc/asound.conf" 2>/dev/null; then
         echo 'defaults.pcm.rate_converter "speexrate_best"' >> "$HYBRID/etc/asound.conf"

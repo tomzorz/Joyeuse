@@ -26,11 +26,10 @@ recovery channel when WiFi or the access point is unavailable.
 4. For a shell, SSH in as `root`:
 
    ```bash
-   ssh -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedKeyTypes=+ssh-rsa root@10.55.55.1
+   ssh root@10.55.55.1
    ```
 
-   The password is `ridiculous`. The extra `-o` flags are needed because the speaker runs
-   Dropbear, an older SSH server that needs the legacy RSA host-key algorithms enabled.
+   The password is `ridiculous`. Each speaker makes its own SSH host keys (ECDSA and RSA) on first boot, so a current OpenSSH client needs no extra options. Firmware from before that offers only the RSA key shared by every Invoke and needs `-o HostKeyAlgorithms=+ssh-rsa`. Since every speaker answers at `10.55.55.1` over USB, each one you plug in shows a different host key there.
 
    If you are on an untrusted network, change the password with `passwd` after logging in.
    It is the same on every device by default.
@@ -38,8 +37,10 @@ recovery channel when WiFi or the access point is unavailable.
    To log in with a key, append your public key (RSA or ECDSA; this Dropbear predates Ed25519) to `/lsync/encore/ssh/authorized_keys`. Root's `~/.ssh` points there, so the keys survive firmware updates; a factory reset removes them. Over the cable that is one command:
 
    ```bash
-   ssh -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedKeyTypes=+ssh-rsa root@10.55.55.1 'cat >> /lsync/encore/ssh/authorized_keys && chmod 600 /lsync/encore/ssh/authorized_keys' < ~/.ssh/id_ecdsa.pub
+   ssh root@10.55.55.1 'cat >> /lsync/encore/ssh/authorized_keys && chmod 600 /lsync/encore/ssh/authorized_keys' < ~/.ssh/id_ecdsa.pub
    ```
+
+   An RSA key also needs `-o PubkeyAcceptedKeyTypes=+ssh-rsa` on every login, because this Dropbear signs RSA with SHA-1 only, which current OpenSSH turns off by default. An ECDSA key needs nothing extra.
 
 WiFi access still works as before: join the `Invoke-XXXX` network (password `ridiculous`),
 let the captive portal open the dashboard, or browse to `http://192.168.43.1`. SSH reaches

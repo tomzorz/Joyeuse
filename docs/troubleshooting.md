@@ -171,10 +171,15 @@ wpa_cli -i wlan0 scan && sleep 3 && wpa_cli -i wlan0 scan_results
 ### Can't SSH into device
 
 - Default credentials: `root` / `ridiculous`
-- Use legacy SSH options (the device has an old dropbear):
+- Firmware from before per-device host keys offers only a legacy RSA host key; add
+  `-o HostKeyAlgorithms=+ssh-rsa` there. An RSA client key needs
+  `-o PubkeyAcceptedKeyTypes=+ssh-rsa` on any firmware (the device has an old Dropbear):
   ```bash
   ssh -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedKeyTypes=+ssh-rsa root@encore.local
   ```
+- "Remote host identification has changed" after updating from such firmware is expected
+  once: the speaker replaced the shared stock host key with keys of its own. Remove the old
+  entry (`ssh-keygen -R encore.local`) and connect again.
 - If IP changed (DHCP), check your router's client list or connect via the AP
 - **If WiFi and the AP are both unavailable**, reach the device over USB instead. Plug
   a USB cable from the speaker into your computer and SSH to `root@10.55.55.1`. See
