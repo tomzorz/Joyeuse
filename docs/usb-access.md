@@ -35,6 +35,12 @@ recovery channel when WiFi or the access point is unavailable.
    If you are on an untrusted network, change the password with `passwd` after logging in.
    It is the same on every device by default.
 
+   To log in with a key, append your public key (RSA or ECDSA; this Dropbear predates Ed25519) to `/lsync/encore/ssh/authorized_keys`. Root's `~/.ssh` points there, so the keys survive firmware updates; a factory reset removes them. Over the cable that is one command:
+
+   ```bash
+   ssh -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedKeyTypes=+ssh-rsa root@10.55.55.1 'cat >> /lsync/encore/ssh/authorized_keys && chmod 600 /lsync/encore/ssh/authorized_keys' < ~/.ssh/id_ecdsa.pub
+   ```
+
 WiFi access still works as before: join the `Invoke-XXXX` network (password `ridiculous`),
 let the captive portal open the dashboard, or browse to `http://192.168.43.1`. SSH reaches
 the speaker at its LAN or AP address the same way.

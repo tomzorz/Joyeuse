@@ -39,7 +39,7 @@ pub fn render(container: &web_sys::Element) {
     stat_row(&ssh_card, "Password", "ridiculous");
     stat_row(&ssh_card, "Port", "22 (Dropbear)");
 
-    let note = dom::el("div", "text-sm text-muted mt-8", Some("Dropbear is an older SSH server: add -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedKeyTypes=+ssh-rsa. Same password on every device, so change it with passwd if your network isn't trusted."));
+    let note = dom::el("div", "text-sm text-muted mt-8", Some("Dropbear is an older SSH server: add -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedKeyTypes=+ssh-rsa. Same password on every device, so change it with passwd if your network isn't trusted. Keys (RSA or ECDSA) go in /lsync/encore/ssh/authorized_keys and survive firmware updates."));
     dom::append(&ssh_card, &note);
 
     dom::append(container, &ssh_card);

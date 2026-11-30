@@ -671,15 +671,17 @@ pub async fn reboot_handler() -> impl axum::response::IntoResponse {
 /// POST /api/factory-reset — forget WiFi, reset Encore settings to defaults, reboot.
 ///
 /// This is a settings reset, not the stock `/data` wipe: it removes Encore's config
-/// (which holds the WiFi credentials and all settings) plus the generated
-/// wpa_supplicant.conf, then reboots. The device comes back in setup/AP mode with
-/// defaults. Recoverable, and deliberately NOT wired to the physical reset button so
-/// it cannot be triggered by accident.
+/// (which holds the WiFi credentials and all settings), the generated
+/// wpa_supplicant.conf and root's authorized SSH keys, then reboots. The device comes
+/// back in setup/AP mode with defaults, reachable by the default password only.
+/// Recoverable, and deliberately NOT wired to the physical reset button so it cannot
+/// be triggered by accident.
 pub async fn factory_reset_handler() -> impl axum::response::IntoResponse {
     use std::process::Command;
 
     let _ = std::fs::remove_file("/lsync/encore/config.toml");
     let _ = std::fs::remove_file("/data/wifi/wpa_supplicant.conf");
+    let _ = std::fs::remove_file("/lsync/encore/ssh/authorized_keys");
     let _ = Command::new("sync").output();
 
     tokio::spawn(async {

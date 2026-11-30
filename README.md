@@ -280,6 +280,8 @@ Root SSH is available at the speaker's IP (user `root`, password `ridiculous`). 
 credentials are the same on every Encore device, so change the password if your network
 isn't trusted. See [SECURITY.md](.github/SECURITY.md).
 
+To log in with a key instead, append your public key to `/lsync/encore/ssh/authorized_keys` on the speaker. Keys there survive firmware updates, and a factory reset removes them. Dropbear on the speaker accepts RSA and ECDSA keys, not Ed25519.
+
 ### Going Back to Stock
 
 Flash the stock `83_IMAGE` from Harman's OTA2 package using the same USB boot procedure in

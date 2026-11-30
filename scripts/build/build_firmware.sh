@@ -197,6 +197,16 @@ apply_overlay() {
     install -m 600 "$TLS_SRC/key.pem" "$HYBRID/usr/share/encore/tls/key.pem"
     echo "  Installed TLS fallback pair from $TLS_SRC"
 
+    # Root's SSH keys. Dropbear reads ~/.ssh/authorized_keys, and this Dropbear
+    # takes root's home to be / (its sessions get HOME=/), whatever /etc/passwd
+    # says. / is this read-only rootfs, so .ssh points at /lsync, where keys
+    # survive rootfs flashes. mount_partition.sh creates the directory at boot
+    # with the modes Dropbear insists on. A dot path is not matched by the
+    # overlay's rootfs/* glob, hence the link is made here.
+    rm -rf "$HYBRID/.ssh"
+    ln -s /lsync/encore/ssh "$HYBRID/.ssh"
+    echo "  Linked /.ssh to /lsync/encore/ssh"
+
     # Configure ALSA resampler (44.1kHz → 48kHz for Spotify)
     if ! grep -q 'speexrate_best' "$HYBRID/etc/asound.conf" 2>/dev/null; then
         echo 'defaults.pcm.rate_converter "speexrate_best"' >> "$HYBRID/etc/asound.conf"

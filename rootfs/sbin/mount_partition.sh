@@ -52,6 +52,13 @@ fi
 # Ensure directories exist even if /lsync wasn't fully wiped
 mkdir -p /lsync/data1/wifi /lsync/encore
 
+# Root's SSH keys: /.ssh links to /lsync/encore/ssh, so keys added to
+# authorized_keys there survive rootfs flashes. Dropbear ignores the file unless
+# the directory and the file are writable by their owner only.
+mkdir -p /lsync/encore/ssh
+chmod 700 /lsync/encore/ssh
+[ -f /lsync/encore/ssh/authorized_keys ] && chmod 600 /lsync/encore/ssh/authorized_keys
+
 # ── 3. Infrastructure services ──
 # Load the WiFi driver (creates wlan0/p2p0). Encore is the sole AP owner while
 # running and brings the AP up itself, so we do NOT launch start_ap.sh here —
