@@ -1,371 +1,69 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="branding/readme-banner-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="branding/readme-banner-light.png">
-    <img alt="Encore" src="branding/readme-banner-dark.png" width="720">
-  </picture>
-</p>
+# Joyeuse
 
-<p align="center">
-  <a href="https://github.com/ScottNorton/Encore/actions/workflows/ci.yml"><img src="https://github.com/ScottNorton/Encore/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/ScottNorton/Encore/actions/workflows/release.yml"><img src="https://github.com/ScottNorton/Encore/actions/workflows/release.yml/badge.svg" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="License: GPL-3.0"></a>
-  <a href="https://github.com/sponsors/ScottNorton"><img src="https://img.shields.io/github/sponsors/ScottNorton" alt="GitHub Sponsors"></a>
-</p>
+Community firmware for the Harman Kardon Invoke smart speaker, based on [Encore](https://github.com/ScottNorton/Encore).
 
-<p align="center"><b>Community firmware for the Harman Kardon Invoke smart speaker.</b></p>
+The Invoke was a Cortana speaker. Microsoft retired Cortana in 2021 and a final update left it a basic Bluetooth speaker, but the hardware is still good: three drivers, seven microphones behind a SHARC DSP, and a dual-core ARM SoC. Encore, by Scott Norton, replaced the stock software with one open-source Rust binary and documented the hardware along the way. Joyeuse is a hard fork of Encore that changes whatever it takes to make more of the speaker work in daily use.
 
-The Invoke was a Cortana speaker sold by Harman Kardon starting in 2017. Microsoft retired
-Cortana in January 2021 and a final OTA update reduced the speaker to basic Bluetooth. The
-hardware underneath is still good: three drivers, a 7-microphone array, a SHARC DSP, and a
-dual-core ARM SoC.
+> By flashing this firmware you accept the risks and terms described in [LEGAL.md](LEGAL.md), which also covers trademarks, reverse engineering disclosures, and your rights as a device owner.
 
-Encore replaces the stock software with a single open-source Rust binary. It adds Spotify
-Connect, Bluetooth with aptX HD, multi-room playback, Home Assistant integration, optional
-WireGuard remote access, and a web dashboard served from the speaker itself. All of it runs
-on the speaker; there is no companion cloud service.
+## Spotify through Soloist
 
-> By flashing this firmware you accept the risks and terms described in [LEGAL.md](LEGAL.md),
-> which also covers trademarks, reverse engineering disclosures, and your rights as a device owner.
+Spotify Connect runs on [Spotify Soloist](https://developer.spotify.com/documentation/soloist), Spotify's own headless Connect client. Encore used librespot, which Spotify no longer plays for accounts created after a cutoff in 2024/2025. Soloist needs an API key, which a Spotify Premium account creates at developer.spotify.com/dashboard/soloist: paste it into the dashboard's Spotify settings, then pick the speaker in the Spotify app once. After that anyone on the network can play to it, Free accounts included.
 
-## Project Status
+Spotify does not allow Soloist to be redistributed, so the firmware leaves it out and the speaker downloads it from Spotify. A Soloist build stops working 90 days after it was made, so the speaker checks for a new one every day and installs it when nothing is playing. Soloist runs in a small Debian userspace (glibc, PulseAudio, curl) that the firmware build adds, because the stock system is too old for it.
 
-**Encore is a working hobby project, not a finished product.** It is developed and tested on
-one developer's hardware, and most features are first working implementations rather than
-hardened subsystems. Treat every feature below as "works for the developer" until more
-people have flashed it and reported back. What this project can promise is documentation: the
-hardware, protocols, and boot chain are written up in enough detail that you can learn how
-the device works and pick up where the current work stops.
+## Other changes
 
-| Area | Status |
-|------|--------|
-| Spotify Connect, Bluetooth A2DP, web dashboard, LED ring, OTA updates | Working on real hardware |
-| Multi-speaker groups, WireGuard VPN, desktop/Android app | Implemented, lightly tested |
-| Home Assistant (MQTT) | Proof of concept: tested against a live Home Assistant instance with a single speaker. Group entities untested |
-| Wyoming voice satellite | Implemented, **not yet validated end-to-end against a live instance** |
-| Wake word detection | openWakeWord models on the speaker through tract, scores checked against openWakeWord's Python; **not yet validated on hardware**, and models are user-supplied |
-| Linux 6.1 kernel via kexec | Research in progress, documented in [docs/kernel-porting.md](docs/kernel-porting.md) |
+- Wake words are detected on the speaker with openWakeWord models, fast enough for the Invoke's Cortex-A7, so the microphones stream to Home Assistant only for the turn after a wake word. Each word can start its own Assist pipeline, and the speaker can record what its detector hears, for training models on its own microphones. See [docs/wakeword.md](docs/wakeword.md).
+- The volume ring, the dashboard and the Spotify app's slider stay in step without fighting each other.
+- Tapping the top toggles play and pause and flashes the center LED; the center stays red while the microphones are muted.
+- Writes to the DSP follow its flow-control handshake, so polling the DSP for events no longer takes the speaker down.
+- Root's SSH keys live on the data partition and survive flashes, and every speaker makes SSH host keys of its own instead of sharing the stock one.
 
-Bug reports from other hardware are among the most useful contributions this project can get.
+## Plans
 
-## How this started
+Joyeuse will keep moving away from Encore. Next:
 
-I had an Invoke sitting around and wanted to make something of it. The way in came from
-[coggy9](https://github.com/coggy9)'s [HKHacking](https://github.com/coggy9/HKHacking)
-research, which showed the device could be opened up in the first place.
+- Rework the web app's architecture.
+- Make the firmware more modular.
+- Make the web interface leaner.
 
-The first version was only ever meant for me: a personal voice assistant, my own little
-Jarvis, running on hardware I already had. The further I got, the more it looked like
-something other people could use too, so I changed course and built it to be shared. That
-is why the whole thing is in here, the dashboard and the docs and the reverse engineering
-notes, not just the pieces I needed for myself.
+## Status
 
-It is still mostly first-pass work (see [Project Status](#project-status)), but the point
-now is to be a foundation other people can learn from and build on.
+A hobby project running on two speakers. Spotify, the volume ring, the buttons and LEDs, and on-speaker wake words work on them. Bluetooth, multi-speaker groups, Home Assistant over MQTT, the Wyoming voice satellite, WireGuard and the desktop and mobile app come from Encore and have not been re-tested in Joyeuse; Encore itself called groups, WireGuard and the app lightly tested, Home Assistant a proof of concept, and the Wyoming satellite not yet validated end to end.
 
-## Features
+## Getting started
 
-### Spotify Connect
-
-The Invoke appears as a Spotify Connect device on your network through [Spotify Soloist](https://developer.spotify.com/documentation/soloist), Spotify's own headless Connect client. Soloist needs an API key, which a Spotify Premium account creates on Spotify's developer dashboard (developer.spotify.com/dashboard/soloist). Paste it into the dashboard's Spotify settings, or send it with `curl -k -X POST --data-binary @soloist-key.txt https://<speaker>/api/spotify/key`, then pick the speaker in the Spotify app once to sign it in. After that anyone on the network can play to it, Free accounts included. The Spotify volume slider is the speaker's volume, the same as the ring.
-
-Spotify does not allow Soloist to be redistributed, so it is not in the firmware: the speaker downloads it from Spotify's CDN. Each build stops working 90 days after it was made, so the speaker checks daily for a new one and installs it, restarting Soloist when nothing is playing. Soloist runs in a small Debian userspace that the firmware build adds (glibc, PulseAudio, curl), because the stock rootfs is too old for it. Encore used librespot before; Spotify no longer plays through librespot for accounts created after a cutoff in 2024/2025.
-
-### Bluetooth A2DP
-
-Stream from any Bluetooth device. Encore supports aptX HD, aptX, and SBC. The Bluetooth stack
-talks to the kernel directly over raw HCI/L2CAP sockets, with no BlueZ daemon on the device.
-
-### Web Dashboard
-
-A single-page app compiled to WebAssembly, embedded in the firmware binary, and served from
-the speaker. Setup wizard, network configuration, Bluetooth pairing, EQ, LED animation editor,
-Spotify controls, speaker grouping, logs, and OTA updates all live here. It also installs as
-a PWA on a phone or desktop, and it comes in dark and light themes or follows your device.
-
-<p align="center">
-  <img src="docs/screenshots/stage-dark.png" width="49%" alt="The Stage view in a desktop browser, dark theme">
-  <img src="docs/screenshots/stage-light.png" width="49%" alt="The Stage view in a desktop browser, light theme">
-</p>
-<p align="center">
-  <img src="docs/screenshots/stage-phone-dark.png" width="24%" alt="Stage on a phone, dark theme">
-  <img src="docs/screenshots/sound-phone-dark.png" width="24%" alt="Sound on a phone, dark theme">
-  <img src="docs/screenshots/lights-phone-dark.png" width="24%" alt="Lights on a phone, dark theme">
-  <img src="docs/screenshots/settings-phone-dark.png" width="24%" alt="Settings on a phone, dark theme">
-</p>
-<p align="center">
-  <img src="docs/screenshots/stage-phone-light.png" width="24%" alt="Stage on a phone, light theme">
-  <img src="docs/screenshots/sound-phone-light.png" width="24%" alt="Sound on a phone, light theme">
-  <img src="docs/screenshots/lights-phone-light.png" width="24%" alt="Lights on a phone, light theme">
-  <img src="docs/screenshots/settings-phone-light.png" width="24%" alt="Settings on a phone, light theme">
-</p>
-
-<sub>Captured from the dashboard's demo mode: add <code>?demo</code> to its URL and it fills in
-sample playback and system data, so it runs in a browser without a speaker.</sub>
-
-### Desktop & Mobile App
-
-The same dashboard packaged as a standalone app via [Tauri v2](https://v2.tauri.app/), with
-mDNS speaker discovery. Windows and Android builds are tested; macOS, Linux, and iOS are
-supported by Tauri but untested here. See [docs/app.md](docs/app.md).
-
-### Multi-Speaker Groups
-
-Multiple Invokes can play in sync: mDNS discovery, leader election, clock synchronization,
-and a jitter buffer with drift correction. Speakers can be assigned stereo, left, or right
-channels to form pairs. See [docs/groups.md](docs/groups.md).
-
-### Home Assistant (experimental)
-
-> Proof-of-concept stage: tested against a live Home Assistant instance with a single
-> speaker. The group-related entities have not been tested. Feedback is welcome.
-
-MQTT integration with auto-discovery. The speaker registers as a media player, light
-(LED ring), and sensors in Home Assistant. See [docs/home-assistant.md](docs/home-assistant.md).
-
-### Wyoming Voice Satellite (experimental)
-
-> Implemented but not yet validated against a live Home Assistant instance.
-
-The speaker runs a [Wyoming protocol](https://www.home-assistant.io/integrations/wyoming/)
-satellite on port 10700. Microphone audio comes from the DSP's beamformed output through a
-native ALSA capture path. Speech-to-text and text-to-speech run on your Home Assistant server.
-
-The wake word is detected either by Home Assistant, with the microphones streaming to it at
-all times, or on the speaker with openWakeWord models, streaming only for the turn after a
-detection. Each wake word can start its own Home Assistant pipeline, and "Hey Cortana" can use
-the DSP's built-in detector as a first stage, as the stock speaker did. See
-[docs/wakeword.md](docs/wakeword.md).
-
-### LED Ring
-
-Control of 13 RGB LEDs (12 ring + 1 center) at 30 fps through the MCU, plus the Bluetooth
-indicator LED via a separate MCU command. Built-in animations, a custom frame-sequence editor
-in the dashboard, and Home Assistant access for notification effects.
-
-### Network
-
-First boot brings up a setup AP (`Invoke-XXXX`, unique per device). A captive portal opens
-the dashboard, you enter WiFi credentials, and the speaker joins your network and announces
-itself as `encore.local` via mDNS. WireGuard
-([boringtun](https://github.com/cloudflare/boringtun)) is available for remote access. A USB
-RNDIS gadget exposes the speaker at `10.55.55.1` over a USB cable, independent of WiFi, for
-setup and recovery (see [docs/usb-access.md](docs/usb-access.md)).
-
-### Recovery
-
-The design goal is that a bad rootfs or a crashing build should never leave the device
-unrecoverable, and so far that has held:
-
-- A hardware watchdog reboots the device if Encore hangs.
-- A supervisor script quarantines a binary that crashes at boot and falls back to the
-  known-good copy on the rootfs.
-- If both crash, the device enters safe mode: the watchdog stays fed, the AP stays up,
-  and SSH remains available for recovery.
-- No update path writes the bootloader or kernel partitions, so USB boot recovery is
-  always available.
-
-The bootloader itself is the one thing with no safety net. Nothing in this project touches
-it; you shouldn't either.
-
-## Architecture
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="branding/logo-mark-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="branding/logo-mark-light.png">
-    <img alt="Encore logo" src="branding/logo-mark-dark.png" width="128">
-  </picture>
-</p>
-
-Encore is one statically linked ARM binary (musl) that manages a set of async subsystems
-on the Invoke's dual-core Cortex-A7. Measured on the developer's device, idle usage sits
-around 40 MB of RAM and a few percent CPU, and Spotify playback at maximum quality averages
-about 20% across both cores.
-
-| Subsystem | Purpose | Auto-Restart |
-|-----------|---------|:---:|
-| MCU | I2C hardware control: touch ring, DAC, IO expander, DSP firmware upload | |
-| Audio | Direct ALSA PCM (48 kHz, 32-bit stereo), lock-free mixer, capture path, resampler | Yes |
-| Network | WiFi (wpa_supplicant), access point, firewall, mDNS | Yes |
-| Web | HTTPS server, REST API, WebSocket, embedded WASM dashboard | Yes |
-| Watchdog | SoC hardware watchdog, 10 s pet interval (the MCU has no watchdog of its own) | Yes |
-| Spotify | Spotify Connect via Spotify Soloist, downloaded from Spotify and run in a Debian userspace | |
-| Bluetooth | A2DP sink: aptX HD, aptX, SBC over raw kernel sockets | |
-| Wyoming | Voice satellite (TCP port 10700), mic streaming | |
-| Home Assistant | MQTT bridge with auto-discovery | |
-| VPN | WireGuard tunnel via boringtun | |
-| LED | Ring animations at 30 fps, MCU button events | |
-| Group | Multi-speaker synchronized playback | |
-| Wake Word | openWakeWord detection (tract), DSP trigger pairing, voice session state | |
-
-Subsystems marked auto-restart recover from crashes automatically. The audio mixer is
-lock-free (ring buffers, no mutexes on the real-time path) and mixes four sources with
-automatic ducking during voice playback.
-
-```
-encore/                   Rust workspace
-  crates/
-    encore-firmware/      On-device binary (ARM musl)
-    encore-common/        Shared types: config schema, WebSocket protocol
-    encore-wasm/          WASM dashboard, served from the device or wrapped by the app
-    encore-app/           Desktop/mobile app, Tauri v2 wrapper
-  web/                    PWA shell: HTML, manifest, service worker, icons
-rootfs/                   Filesystem overlay merged onto the stock rootfs at build
-tools/                    C source for boot helpers (i2c_mute)
-scripts/                  Build, deployment, and reverse engineering tools
-docs/                     Guides and hardware research
-uboot/                    USB-boot files go here (user-supplied, see flashing guide)
-```
-
-## Hardware
-
-> Components identified on the developer's device. Other units may vary by revision.
-
-| | |
-|---|---|
-| **SoC** | Marvell BG2CDP (88DE3006), dual-core Cortex-A7 @ 1.3 GHz, 512 MB RAM, 512 MB NAND |
-| **Audio Output** | 3 drivers, TI PCM5121 DAC, TI TPA3116 Class-D amplifier |
-| **Audio Input** | 7 MEMS microphones with DSP beamforming |
-| **DSP** | Analog Devices ADSP-21489 SHARC @ 450 MHz, firmware uploaded over SPI at every boot |
-| **Wireless** | Marvell 88W8887: dual-band WiFi (STA+AP) and Bluetooth 4.1 + BLE |
-| **Controls** | Volume ring (infinite rotation), touch surface (tap/hold), mic mute, Bluetooth and reset buttons |
-| **LEDs** | 15 RGB total: 13 frame-controlled, Bluetooth indicator via MCU command, 1 not yet mapped |
-| **MCU** | TI MSP430FR5739 (FRAM), I2C slave for LEDs, buttons, and touch input |
-| **Kernel** | Linux 3.8.13, RSA-signature-verified on NAND. Replaceable at runtime via the [kexec module](docs/kexec-method.md) (research in progress) |
-
-See [docs/hardware.md](docs/hardware.md) for the full peripheral map, I2C bus layout, GPIO
-assignments, and audio signal path.
-
-## Getting Started
-
-### What You Need
-
-- A Harman Kardon Invoke (any revision)
-- A computer with Linux or [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install) (Ubuntu) for firmware packaging
-- A USB-A to USB Mini-B cable (first flash only)
-- [Rust](https://rustup.rs/) with `cargo-zigbuild` and `wasm-pack`
-
-### Build
+You need an Invoke, a Linux or WSL2 machine, a USB-A to Mini-B cable for the first flash, and [Rust](https://rustup.rs/) with `cargo-zigbuild` and `wasm-pack`.
 
 ```bash
-make download      # fetch the stock firmware image (required base, ~69 MB)
-make encore        # WASM dashboard + ARM binary
-make firmware      # full flashable image (Linux/WSL); also creates a TLS key pair in build/tls/
-make app           # optional: desktop app installer
+make download   # the stock firmware image the build starts from (~69 MB)
+make joyeuse    # dashboard and ARM binary
+make firmware   # full flashable image (Linux/WSL)
 ```
 
-See [docs/build-guide.md](docs/build-guide.md) for prerequisites and details.
+The first flash goes through USB boot mode with files from Harman's final OTA package, which this repository does not distribute; [docs/flashing.md](docs/flashing.md) says where to get them. Later updates go over the air from the dashboard. To go back to stock, flash Harman's `83_IMAGE` the same way: Joyeuse never touches the kernel or the bootloader.
 
-### Flash
+On first boot, join the `Invoke-XXXX` WiFi network (password `ridiculous`), enter your WiFi details on the setup page that opens, and find the speaker at `http://joyeuse.local`. Root SSH has the same password on every speaker, so change it, or add your key to `/lsync/joyeuse/ssh/authorized_keys` (RSA or ECDSA; the speaker's Dropbear has no Ed25519).
 
-The first flash uses USB boot mode and the USB-boot files from Harman's final OTA package,
-which is not distributed in this repo. The [flashing guide](docs/flashing.md) explains where
-to get it and how to set up the `uboot/` directory. After the first flash, updates are over
-the air:
-
-1. Open the dashboard's Update tab
-2. Upload `rootfs.squashfs` for a full system update, or just the Encore binary for a
-   firmware-only update
-3. The speaker flashes itself and reboots
-
-### First Boot
-
-1. Connect to the `Invoke-XXXX` WiFi network (password: `ridiculous`)
-2. The captive portal opens the setup wizard (or browse to `http://192.168.43.1`)
-3. Enter your WiFi credentials
-4. The speaker joins your network and appears at `http://encore.local`
-
-Alternatively, connect a USB cable from your computer to the speaker's USB Mini-B port. The
-speaker comes up as a USB network adapter at `10.55.55.1` with the dashboard at
-`http://10.55.55.1/` and SSH at `root@10.55.55.1`. This needs no WiFi and comes up at boot,
-so it also works as a recovery path when WiFi or the access point is down. See
-[docs/usb-access.md](docs/usb-access.md).
-
-Root SSH is available at the speaker's IP (user `root`, password `ridiculous`). The
-credentials are the same on every Encore device, so change the password if your network
-isn't trusted. See [SECURITY.md](.github/SECURITY.md).
-
-To log in with a key instead, append your public key to `/lsync/encore/ssh/authorized_keys` on the speaker. Keys there survive firmware updates, and a factory reset removes them. Dropbear on the speaker accepts RSA and ECDSA keys, not Ed25519.
-
-### Going Back to Stock
-
-Flash the stock `83_IMAGE` from Harman's OTA2 package using the same USB boot procedure in
-the [flashing guide](docs/flashing.md). The kernel and bootloader are never modified, so a
-stock rootfs flash returns the device to its factory state.
+Coming from Encore: flash a full Joyeuse image. On first boot it moves the speaker's data from `/lsync/encore` to `/lsync/joyeuse` and leaves a link in its place, so settings, keys and the Spotify login carry over. Home Assistant sees the speaker's entities as new ones, and Joyeuse speakers do not group with Encore speakers.
 
 ## Documentation
 
-Guides for using and building Encore:
-
-| Guide | |
-|-------|-|
-| [Build Guide](docs/build-guide.md) | Toolchain setup, end-to-end build |
-| [Flashing](docs/flashing.md) | USB boot, OTA updates, recovery |
-| [USB Access](docs/usb-access.md) | Reach the speaker over USB at `10.55.55.1` (dashboard, SSH, recovery) |
-| [Configuration](docs/config-reference.md) | Complete config.toml reference |
-| [Home Assistant](docs/home-assistant.md) | MQTT setup, entities, example automations |
-| [Wake Words](docs/wakeword.md) | Wake word models, the DSP's "Hey Cortana" stage, tuning |
-| [Groups](docs/groups.md) | Multi-speaker playback setup |
-| [Desktop & Mobile App](docs/app.md) | App usage and builds |
-| [Troubleshooting](docs/troubleshooting.md) | Common issues, crash diagnostics, recovery |
-
-Hardware research and reverse engineering references, for anyone who wants to understand or
-extend the platform:
-
-| Reference | |
-|-----------|-|
-| [Architecture](docs/architecture.md) | Boot sequence, subsystem lifecycle, init system |
-| [Hardware](docs/hardware.md) | SoC peripherals, buses, audio signal path, partitions |
-| [MCU Reference](docs/mcu-reference.md) | MSP430 I2C protocol, LED frame format, firmware update protocol |
-| [DSP Reference](docs/dsp-reference.md) | SHARC architecture, SPI boot protocol, firmware analysis |
-| [DSP Tools](docs/dsp-tools.md) | Custom SHARC assembler/disassembler, firmware workflow |
-| [Kernel Porting](docs/kernel-porting.md) | Boot security analysis, Linux 6.1 porting status |
-| [Kexec Method](docs/kexec-method.md) | Runtime kernel replacement, research log |
-| [Porting Status](docs/encore-porting-status.md) | Stock component cross-reference audit |
+[docs/](docs/) holds the build guide, flashing and recovery, the configuration reference, wake words, Home Assistant, troubleshooting, and Encore's hardware research: the SoC, the MCU and DSP protocols, and the boot chain.
 
 ## Credits
 
-Built on [Tokio](https://tokio.rs/) and [Axum](https://github.com/tokio-rs/axum),
-[boringtun](https://github.com/cloudflare/boringtun),
-[wasm-pack](https://rustwasm.github.io/wasm-pack/), and [Zig](https://ziglang.org/) for
-cross-compilation.
-
-Thanks to [coggy9](https://github.com/coggy9)'s
-[HKHacking](https://github.com/coggy9/HKHacking) repo and community for the early
-groundwork, and to Harman for publishing the GPL kernel source, which made serious firmware
-work on this device possible.
-
-## Contributing
-
-Contributions are welcome: code, documentation, testing on other hardware revisions, and
-hardware discoveries. See [CONTRIBUTING.md](CONTRIBUTING.md). Areas where help matters most:
-
-- **Audio sources**: AirPlay, DLNA, Chromecast Audio
-- **Wake word**: testing on more speakers and rooms, and word models trained on data with
-  licences clean enough to ship
-- **DSP**: custom audio processing on the ADSP-21489 (the toolchain for it is in this repo)
-- **Testing**: Home Assistant and Wyoming end-to-end validation, other hardware revisions
+Joyeuse is Encore with changes on top. Scott Norton's [Encore](https://github.com/ScottNorton/Encore) did the hard part: the reverse engineering, the Rust firmware and its recovery design, the dashboard and app, and the documentation, which together are most of this repository. Encore in turn built on [coggy9](https://github.com/coggy9)'s [HKHacking](https://github.com/coggy9/HKHacking) research and on Harman publishing the GPL kernel source. Wake word detection runs [openWakeWord](https://github.com/dscripka/openWakeWord)'s models through [tract](https://github.com/sonos/tract); the rest builds on [Tokio](https://tokio.rs/), [Axum](https://github.com/tokio-rs/axum), [boringtun](https://github.com/cloudflare/boringtun), [wasm-pack](https://rustwasm.github.io/wasm-pack/) and [Zig](https://ziglang.org/).
 
 ## Legal
 
-This is an independent community project. It is not affiliated with, endorsed by, or
-associated with Harman International, Samsung, or Microsoft. No proprietary firmware is
-distributed in this repository; the build process requires the user's own copy of the stock
-firmware image. See [LEGAL.md](LEGAL.md) for trademark notices, reverse engineering
-disclosures, and third-party attribution.
+This is an independent community project. It is not affiliated with, endorsed by, or associated with Harman International, Samsung, or Microsoft, and Encore's author has not endorsed it. No proprietary firmware is distributed in this repository; the build process requires the user's own copy of the stock firmware image. See [LEGAL.md](LEGAL.md) for trademark notices, reverse engineering disclosures, and third-party attribution.
 
 ## License
 
-Copyright (C) 2026 Scott Norton and contributors.
+Copyright (C) 2026 Scott Norton and contributors. Joyeuse is a modified version of Encore, changed by its contributors since November 2026.
 
-Encore's code is free software: you can redistribute it and modify it under the terms of the
-[GNU General Public License](LICENSE) as published by the Free Software Foundation, either
-version 3 of the License, or (at your option) any later version. It is distributed in the hope
-that it will be useful, but without any warranty. The documentation in `docs/` is licensed
-under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Joyeuse's code is free software: you can redistribute it and modify it under the terms of the [GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but without any warranty. The documentation in `docs/` is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
-The stock firmware itself (the kernel image, the bootloader, and the vendor's userland) is not
-in this repository. A few pieces from other projects are, each under its own license: the
-Bluetooth codecs, the dashboard font, the USB gadget kernel modules, and some Marvell WLAN
-configuration files. [LEGAL.md](LEGAL.md) lists them and says where their source is.
+The stock firmware itself (the kernel image, the bootloader, and the vendor's userland) is not in this repository. A few pieces from other projects are, each under its own license: the Bluetooth codecs, the dashboard font, the USB gadget kernel modules, and some Marvell WLAN configuration files. [LEGAL.md](LEGAL.md) lists them and says where their source is.
