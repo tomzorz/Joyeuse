@@ -984,21 +984,11 @@ impl Subsystem for AudioSubsystem {
                             if let Err(e) = dsp.set_mic_mute(muted) {
                                 warn!("Audio: DSP mic mute failed: {}", e);
                             }
-                            // Mirror stock's "microphone:mute" UI state on the ring: hold the
-                            // mic-off animation while muted, clear it on unmute. Covers both
-                            // the hardware mic button and the dashboard toggle (both land here).
+                            // Show the mute on the center LED (red while muted). Covers both
+                            // the hardware mic button and the dashboard toggle (both land
+                            // here). Stock's mic-off animation is not in this image.
                             if let Some(ref led) = self.led_tx {
-                                let cmd = if muted {
-                                    crate::led::LedCmd::PlayBin {
-                                        name: "L_301_d_micoff".into(),
-                                        repeat: true,
-                                    }
-                                } else {
-                                    crate::led::LedCmd::Animate(
-                                        encore_common::protocol::LedAnimation::Off,
-                                    )
-                                };
-                                let _ = led.try_send(cmd);
+                                let _ = led.try_send(crate::led::LedCmd::MicMuted(muted));
                             }
                             self.broadcast_dsp();
                             ctx.health.inc_msg();

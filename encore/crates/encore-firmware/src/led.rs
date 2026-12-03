@@ -29,6 +29,8 @@ pub enum LedCmd {
     SafeBootComplete,
     /// Update the volume ring step size (1-5% per detent click).
     SetVolStep(u8),
+    /// The microphones are muted (the center LED shows red) or not.
+    MicMuted(bool),
 }
 
 /// Physical button actions routed from MCU events to main.rs.
@@ -46,6 +48,15 @@ const FRAME_INTERVAL: Duration = Duration::from_millis(1000 / FPS);
 
 /// How many frames to show the volume arc after a volume change.
 const VOL_ARC_FRAMES: u32 = FPS as u32 * 2; // 2 seconds
+
+/// MCU events read per frame at most; normally the queue holds one or none.
+const MCU_EVENTS_PER_TICK: usize = 16;
+
+/// Frames the center LED flashes for after a tap on the top (about 0.27 s).
+const TAP_FLASH_FRAMES: u32 = 8;
+
+/// The center LED (the ring is LEDs 0 to 11).
+const CENTER_LED: usize = 12;
 
 /// Default volume at startup (percent).
 const DEFAULT_VOLUME: u8 = 30;
@@ -199,82 +210,92 @@ impl Subsystem for LedSubsystem {
         let mut vol_arc_countdown: u32 = 0;
         let mut is_first_frame: bool = true;
         let mut bin_playback: Option<BinPlayer> = None;
+        // The center LED's own signals, laid over every frame.
+        let mut mic_muted = false;
+        let mut tap_flash: u32 = 0;
+        // Frames written since the last health beat, to see the real frame rate.
+        let mut frames_since = std::time::Instant::now();
         let mut ticker = interval(FRAME_INTERVAL);
 
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
                     // Poll MCU events FIRST so volume changes affect this tick's frame.
+                    // Everything queued is read, not one event per tick: a fast
+                    // turn of the ring arrives as a train of small steps ~100 ms
+                    // apart, and reading one per tick let the volume trail the
+                    // ring by up to a second. The steps go out as one change.
+                    let mut ring_steps: i32 = 0;
                     if let Ok(mut mcu) = self.mcu.lock() {
-                        match mcu.read_event() {
-                            Ok(Some(McuEvent::VolumeUp(steps))) => {
-                                let delta = (steps.max(1) as u16) * (self.vol_step as u16);
-                                self.volume = (self.volume as u16 + delta).min(100) as u8;
-                                let _ = self.audio_tx.try_send(AudioCmd::SetVolume(self.volume));
-                                vol_arc_countdown = VOL_ARC_FRAMES;
-                                self.broadcast_volume();
-                                self.broadcast_led(&LedAnimation::VolumeArc { level: self.volume });
-                                if let Some(ref tx) = self.group_cmd_tx {
-                                    let _ = tx.try_send(crate::group::GroupCmd::SetVolume(self.volume));
+                        for _ in 0..MCU_EVENTS_PER_TICK {
+                            match mcu.read_event() {
+                                Ok(Some(McuEvent::VolumeUp(steps))) => {
+                                    ring_steps += steps.max(1) as i32;
                                 }
-                                info!("Volume: {} (+{})", self.volume, steps);
-                            }
-                            Ok(Some(McuEvent::VolumeDown(steps))) => {
-                                let delta = (steps.max(1) as u16) * (self.vol_step as u16);
-                                // Subtract in u16 like the up path — `delta as u8`
-                                // truncated mod 256, so a large accumulated detent
-                                // count (delta >= 256) under-decremented or no-oped.
-                                self.volume = (self.volume as u16).saturating_sub(delta) as u8;
-                                let _ = self.audio_tx.try_send(AudioCmd::SetVolume(self.volume));
-                                vol_arc_countdown = VOL_ARC_FRAMES;
-                                self.broadcast_volume();
-                                self.broadcast_led(&LedAnimation::VolumeArc { level: self.volume });
-                                if let Some(ref tx) = self.group_cmd_tx {
-                                    let _ = tx.try_send(crate::group::GroupCmd::SetVolume(self.volume));
+                                Ok(Some(McuEvent::VolumeDown(steps))) => {
+                                    ring_steps -= steps.max(1) as i32;
                                 }
-                                info!("Volume: {} (-{})", self.volume, steps);
-                            }
-                            Ok(Some(McuEvent::TouchShortPress)) => {
-                                let _ = self.button_tx.try_send(ButtonAction::PlayPause);
-                            }
-                            Ok(Some(McuEvent::TouchLongPress)) => {
-                                let _ = self.button_tx.try_send(ButtonAction::VoiceTrigger);
-                            }
-                            Ok(Some(McuEvent::BluetoothShort)) => {
-                                let _ = self.button_tx.try_send(ButtonAction::BluetoothToggle);
-                            }
-                            Ok(Some(McuEvent::BluetoothLong)) => {
-                                debug!("MCU: bluetooth long press (reserved)");
-                            }
-                            Ok(Some(McuEvent::MicShort)) => {
-                                let _ = self.button_tx.try_send(ButtonAction::MicToggle);
-                            }
-                            Ok(Some(McuEvent::MicLong)) => {
-                                let _ = self.button_tx.try_send(ButtonAction::WifiSetup);
-                            }
-                            Ok(Some(McuEvent::ResetShort)) | Ok(Some(McuEvent::ResetLong)) => {
-                                debug!("MCU: reset button (hardware handles this)");
-                            }
-                            Ok(Some(McuEvent::BtMicCombo)) => {
-                                // Developer gesture: stock ran `send-bugreport DSP_MEM_DUMP`.
-                                // That binary does not exist here; wire to AudioCmd::DspDumpToFile
-                                // if an on-device dump is ever wanted. For now, make it observable.
-                                info!("MCU: [BT+MIC] long-press combo (developer diagnostic gesture)");
-                            }
-                            Ok(Some(event)) => {
-                                debug!("MCU event: {:?}", event);
-                            }
-                            Ok(None) => {} // no event pending
-                            Err(e) => {
-                                debug!("MCU read_event error: {}", e);
+                                Ok(Some(McuEvent::TouchShortPress)) => {
+                                    tap_flash = TAP_FLASH_FRAMES;
+                                    let _ = self.button_tx.try_send(ButtonAction::PlayPause);
+                                }
+                                Ok(Some(McuEvent::TouchLongPress)) => {
+                                    let _ = self.button_tx.try_send(ButtonAction::VoiceTrigger);
+                                }
+                                Ok(Some(McuEvent::BluetoothShort)) => {
+                                    let _ = self.button_tx.try_send(ButtonAction::BluetoothToggle);
+                                }
+                                Ok(Some(McuEvent::BluetoothLong)) => {
+                                    debug!("MCU: bluetooth long press (reserved)");
+                                }
+                                Ok(Some(McuEvent::MicShort)) => {
+                                    let _ = self.button_tx.try_send(ButtonAction::MicToggle);
+                                }
+                                Ok(Some(McuEvent::MicLong)) => {
+                                    let _ = self.button_tx.try_send(ButtonAction::WifiSetup);
+                                }
+                                Ok(Some(McuEvent::ResetShort)) | Ok(Some(McuEvent::ResetLong)) => {
+                                    debug!("MCU: reset button (hardware handles this)");
+                                }
+                                Ok(Some(McuEvent::BtMicCombo)) => {
+                                    // Developer gesture: stock ran `send-bugreport DSP_MEM_DUMP`.
+                                    // That binary does not exist here; wire to AudioCmd::DspDumpToFile
+                                    // if an on-device dump is ever wanted. For now, make it observable.
+                                    info!("MCU: [BT+MIC] long-press combo (developer diagnostic gesture)");
+                                }
+                                Ok(Some(event)) => {
+                                    debug!("MCU event: {:?}", event);
+                                }
+                                Ok(None) => break, // nothing more pending
+                                Err(e) => {
+                                    debug!("MCU read_event error: {}", e);
+                                    break;
+                                }
                             }
                         }
                     }
+                    if ring_steps != 0 {
+                        // In i32: a large accumulated detent count must neither
+                        // wrap nor under-decrement.
+                        let delta = ring_steps * self.vol_step as i32;
+                        self.volume = (self.volume as i32 + delta).clamp(0, 100) as u8;
+                        let _ = self.audio_tx.try_send(AudioCmd::SetVolume(self.volume));
+                        vol_arc_countdown = VOL_ARC_FRAMES;
+                        self.broadcast_volume();
+                        self.broadcast_led(&LedAnimation::VolumeArc { level: self.volume });
+                        if let Some(ref tx) = self.group_cmd_tx {
+                            let _ = tx.try_send(crate::group::GroupCmd::SetVolume(self.volume));
+                        }
+                        info!("Volume: {} ({:+})", self.volume, ring_steps);
+                    }
+                    let center = center_led(mic_muted, tap_flash);
+                    tap_flash = tap_flash.saturating_sub(1);
 
                     // Volume arc overlay — render colored arc while countdown active
                     if vol_arc_countdown > 0 {
                         vol_arc_countdown -= 1;
-                        let frame = render_frame(&LedAnimation::VolumeArc { level: self.volume }, frame_num, self.brightness);
+                        let mut frame = render_frame(&LedAnimation::VolumeArc { level: self.volume }, frame_num, self.brightness);
+                        set_center(&mut frame, center, self.brightness);
                         if let Ok(mut mcu) = self.mcu.lock() {
                             if let Err(e) = mcu.set_led_frames(&[frame], is_first_frame) {
                                 debug!("LED: I2C write failed: {}", e);
@@ -300,9 +321,12 @@ impl Subsystem for LedSubsystem {
                                     }
                                 } else {
                                     let batch_size = remaining.min(10);
-                                    let batch = &player.frames[player.position..player.position + batch_size];
+                                    let mut batch = player.frames[player.position..player.position + batch_size].to_vec();
+                                    for frame in &mut batch {
+                                        set_center(frame, center, self.brightness);
+                                    }
                                     if let Ok(mut mcu) = self.mcu.lock() {
-                                        let _ = mcu.set_led_frames(batch, player.is_first_batch);
+                                        let _ = mcu.set_led_frames(&batch, player.is_first_batch);
                                         player.is_first_batch = false;
                                     }
                                     player.position += batch_size;
@@ -315,7 +339,8 @@ impl Subsystem for LedSubsystem {
 
                         if bin_playback.is_none() {
                             // Render either volume arc overlay or normal animation
-                            let frame = render_frame(&animation, frame_num, self.brightness);
+                            let mut frame = render_frame(&animation, frame_num, self.brightness);
+                            set_center(&mut frame, center, self.brightness);
 
                             if let Ok(mut mcu) = self.mcu.lock() {
                                 if let Err(e) = mcu.set_led_frames(&[frame], is_first_frame) {
@@ -334,6 +359,13 @@ impl Subsystem for LedSubsystem {
                             .unwrap_or_default()
                             .as_secs();
                         ctx.health.beat(now);
+                        // Writing a frame to the MCU is slow enough to hold the
+                        // loop below its rate; say so when it happens.
+                        let fps = (FPS * 10) as f64 / frames_since.elapsed().as_secs_f64();
+                        if fps < FPS as f64 * 0.66 {
+                            info!("LED: {:.1} frames/s, below the {} the loop aims at", fps, FPS);
+                        }
+                        frames_since = std::time::Instant::now();
                     }
                 }
                 cmd = self.cmd_rx.recv() => {
@@ -371,6 +403,9 @@ impl Subsystem for LedSubsystem {
                         Some(LedCmd::SetVolStep(step)) => {
                             self.vol_step = step.clamp(1, 5);
                             debug!("LED: vol_step -> {}", self.vol_step);
+                        }
+                        Some(LedCmd::MicMuted(muted)) => {
+                            mic_muted = muted;
                         }
                         Some(LedCmd::BootComplete) => {
                             info!("LED: boot complete -- surge sequence");
@@ -561,7 +596,8 @@ fn render_frame(animation: &LedAnimation, frame_num: u32, brightness: u8) -> [u8
 
         LedAnimation::VolumeArc { level } => {
             // Illuminate ring LEDs 0..N proportional to volume level
-            // Color matches web UI knob: blue → yellow → red
+            // Color matches web UI knob: blue → yellow → red. The center LED
+            // stays dark: the ring alone shows the level, as the dashboard does.
             let lit_count = (*level as u32 * 12 + 50) / 100; // 0-12
             let (r, g, b) = volume_color(*level);
             for i in 0..12u32 {
@@ -571,11 +607,6 @@ fn render_frame(animation: &LedAnimation, frame_num: u32, brightness: u8) -> [u8
                     frame[i as usize * 3 + 2] = scale_byte(b, scale);
                 }
             }
-            // Center LED at reduced brightness
-            let cs = scale * 0.3;
-            frame[12 * 3] = scale_byte(r, cs);
-            frame[12 * 3 + 1] = scale_byte(g, cs);
-            frame[12 * 3 + 2] = scale_byte(b, cs);
         }
 
         LedAnimation::BootSurge => {
@@ -644,6 +675,29 @@ fn render_frame(animation: &LedAnimation, frame_num: u32, brightness: u8) -> [u8
     }
 
     frame
+}
+
+/// What the center LED shows over the animation, if anything: a white flash
+/// fading out after a tap on the top, else red while the microphones are
+/// muted. The color is at full brightness, faded for the flash.
+fn center_led(mic_muted: bool, tap_flash: u32) -> Option<(u8, u8, u8)> {
+    if tap_flash > 0 {
+        let level = scale_byte(255, tap_flash as f32 / TAP_FLASH_FRAMES as f32);
+        Some((level, level, level))
+    } else if mic_muted {
+        Some((255, 0, 0))
+    } else {
+        None
+    }
+}
+
+/// Lay the center LED's own signal over a frame, at the ring's brightness.
+fn set_center(frame: &mut [u8; LED_FRAME_SIZE], center: Option<(u8, u8, u8)>, brightness: u8) {
+    let Some((r, g, b)) = center else { return };
+    let scale = brightness as f32 / 100.0;
+    frame[CENTER_LED * 3] = scale_byte(r, scale);
+    frame[CENTER_LED * 3 + 1] = scale_byte(g, scale);
+    frame[CENTER_LED * 3 + 2] = scale_byte(b, scale);
 }
 
 /// Scale a color byte by a float factor.
@@ -815,6 +869,36 @@ mod tests {
         // level 100 -> (1200+50)/100 = 12 (full ring)
         let f100 = render_frame(&LedAnimation::VolumeArc { level: 100 }, 0, 100);
         assert_eq!(lit_ring_count(&f100), 12);
+    }
+
+    #[test]
+    fn the_center_led_flashes_on_a_tap_and_is_red_while_muted() {
+        assert_eq!(center_led(false, 0), None);
+        assert_eq!(center_led(true, 0), Some((255, 0, 0)));
+        // A tap shows over the mute, fading out.
+        assert_eq!(center_led(true, TAP_FLASH_FRAMES), Some((255, 255, 255)));
+        let (r, g, b) = center_led(false, 1).unwrap();
+        assert!(r == g && g == b && r > 0 && r < 255);
+
+        let mut frame = render_frame(&LedAnimation::VolumeArc { level: 50 }, 0, 100);
+        let ring = frame[..CENTER_LED * 3].to_vec();
+        set_center(&mut frame, center_led(true, 0), 50);
+        assert_eq!(frame[CENTER_LED * 3..], [128, 0, 0]);
+        assert_eq!(frame[..CENTER_LED * 3], ring[..], "the ring is untouched");
+        set_center(&mut frame, None, 100);
+        assert_eq!(
+            frame[CENTER_LED * 3..],
+            [128, 0, 0],
+            "no signal leaves the frame alone"
+        );
+    }
+
+    #[test]
+    fn render_frame_volume_arc_leaves_the_center_dark() {
+        for level in [0, 50, 100] {
+            let frame = render_frame(&LedAnimation::VolumeArc { level }, 0, 100);
+            assert_eq!(frame[12 * 3..12 * 3 + 3], [0, 0, 0], "level {level}");
+        }
     }
 
     #[test]
