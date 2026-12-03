@@ -1,0 +1,4 @@
+{
+  "$schema": "https://raw.githubusercontent.com/tomzorz/portolan/main/docs/project.schema.json",
+  "description": "Joyeuse is Tam\u00E1s\u0027s hard fork of the Encore community firmware for the Harman Kardon Invoke smart speaker: Spotify through Soloist, on-speaker wake words, a Wyoming voice satellite for Home Assistant, and LED and button feedback."
+}
