@@ -470,7 +470,18 @@ impl Dsp {
         }
         let tx = build_spi_message(msg_type, data);
         let mut discard = vec![0u8; tx.len()];
-        self.spi_transfer(&tx, &mut discard)?;
+        // With flow control on, GPIO 13 ("ARM ready") sits low between messages
+        // instead of floating high as an input, and a write without the
+        // handshake took the whole speaker down within a second (then the
+        // watchdog reset it). The first one was the DSP volume set at boot.
+        let Some(gpio) = &self.gpio else {
+            self.spi_transfer(&tx, &mut discard)?;
+            return Ok(());
+        };
+        gpio.pre_send()?;
+        let sent = self.spi_transfer(&tx, &mut discard);
+        gpio.post_send()?;
+        sent?;
         Ok(())
     }
 

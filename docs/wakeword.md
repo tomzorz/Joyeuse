@@ -14,6 +14,8 @@ last 16 embeddings ──► <word>.onnx, per word ──► score 0..1
 
 The two feature models are shared, so each extra word adds only its small classifier. `wakeword/oww.rs` follows openWakeWord's Python `AudioFeatures` and `Model.predict` step by step, and a reference test checks that it scores the same (below).
 
+The embedding model is the expensive step: 91 ms for one embedding on the Invoke's Cortex-A7, more than the 80 ms hop it covers. It is convolutional along time with a stride of 8 mel rows, one hop, so Encore runs it once every 6 hops on 116 rows and gets the 6 embeddings separate runs would give, at about 25 ms per hop. A word is therefore heard up to 480 ms later than it would be hop by hop. Detection runs on a thread of its own at a lower priority, fed 80 ms blocks through a queue of about 1.3 s that drops audio rather than grow, so it can never hold up the rest of the firmware. Every 30 s it logs its cost (`Wake word: inference took 37% of real time over 30 s (slowest block 185 ms), 0.0 s of audio dropped`) and the time per stage; 37% of one core is what the Invoke measures.
+
 A word counts when its score reaches its `threshold`, and then not again for `refractory_ms`. The speaker sends Home Assistant a `detection` event with the word's name and a `run-pipeline` event that starts at speech-to-text (using the word's `pipeline` if one is set), streams the microphones, and closes them again when Home Assistant sends the transcript or an error.
 
 ### "Hey Cortana" and the DSP
@@ -21,6 +23,8 @@ A word counts when its score reaches its `threshold`, and then not again for `re
 The DSP firmware has its own "Hey Cortana" detector: a classical filterbank and template matcher that raises `TRIGGER_FOUND`. On the stock speaker it was only the first stage. The `cortana` program re-checked every trigger with Microsoft's keyword spotter and a `heycortana_en-US.table` model, and the cloud checked once more. On its own the DSP's detector triggers too easily.
 
 A word with `dsp_gate = true` uses it as a first stage again: it counts only when the DSP's trigger and the word's model hit arrive within `gate_window_ms` of each other, in either order. This needs a "hey cortana" model and turns DSP event polling on (see the [DSP reference](dsp-reference.md)).
+
+**Not working yet:** under Encore the DSP reports no trigger, nor any other event, so a gated word never fires. The stock `cortana` program probably arms the DSP's detector first; command `0x0B` ("set listening state") is the likely switch, but the states it takes are unknown. Leave `dsp_gate` off until that is worked out.
 
 ## Models
 

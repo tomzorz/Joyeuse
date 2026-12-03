@@ -94,6 +94,8 @@ pub struct WyomingSubsystem {
     suspend_rx: Option<tokio::sync::watch::Receiver<bool>>,
     /// Local wake mode with these wake word names; None = remote wake mode.
     local_wake_words: Option<Vec<String>>,
+    /// Whether a satellite client (Home Assistant) is connected right now.
+    connected: Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[cfg(target_os = "linux")]
@@ -117,7 +119,14 @@ impl WyomingSubsystem {
             trigger_rx,
             suspend_rx: None,
             local_wake_words: None,
+            connected: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
+    }
+
+    /// Share whether a client is connected, so a wake word heard with nobody to
+    /// answer does not open a voice session.
+    pub fn set_connected_flag(&mut self, flag: Arc<std::sync::atomic::AtomicBool>) {
+        self.connected = flag;
     }
 
     /// Set the suspend channel for group sync (follower mode pauses Wyoming).
@@ -195,7 +204,19 @@ impl Subsystem for WyomingSubsystem {
                             let (read_half, write_half) = stream.into_split();
                             let mut reader = BufReader::new(read_half);
 
-                            let trigger_rx = self.trigger_rx.take();
+                            let mut trigger_rx = self.trigger_rx.take();
+                            // Triggers queued while no client was connected were heard
+                            // with nobody to answer; running them now would start turns
+                            // nobody asked for.
+                            if let Some(rx) = trigger_rx.as_mut() {
+                                let mut stale = 0;
+                                while rx.try_recv().is_ok() {
+                                    stale += 1;
+                                }
+                                if stale > 0 {
+                                    info!("Wyoming: dropped {} trigger(s) from before the client connected", stale);
+                                }
+                            }
                             let mic_rx = self.mic_rx.take();
                             let mut session = Session::new(
                                 &self.name, self.slot.clone(),
@@ -203,7 +224,10 @@ impl Subsystem for WyomingSubsystem {
                                 self.led_tx.clone(), trigger_rx,
                                 self.local_wake_words.clone(),
                             );
-                            match session.run(&mut reader, write_half, &ctx).await {
+                            self.connected.store(true, std::sync::atomic::Ordering::Relaxed);
+                            let ended = session.run(&mut reader, write_half, &ctx).await;
+                            self.connected.store(false, std::sync::atomic::Ordering::Relaxed);
+                            match ended {
                                 Ok(()) => info!("Wyoming: session ended normally"),
                                 Err(e) => warn!("Wyoming: session error: {}", e),
                             }

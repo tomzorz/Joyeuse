@@ -657,6 +657,8 @@ async fn main() -> anyhow::Result<()> {
 
         // Voice session channel (VoiceCmd feedback from Wyoming → voice session)
         let (voice_cmd_tx, voice_cmd_rx) = mpsc::channel::<wakeword::VoiceCmd>(8);
+        // Whether Home Assistant is connected to the satellite.
+        let wyoming_connected = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
         {
             let mut wyoming_sub = wyoming::WyomingSubsystem::new(
@@ -669,6 +671,7 @@ async fn main() -> anyhow::Result<()> {
                 Some(wyoming_trigger_rx),
             );
             wyoming_sub.set_suspend_rx(wyoming_suspend_rx);
+            wyoming_sub.set_connected_flag(wyoming_connected.clone());
             if wake_cfg.mode == encore_common::config::WakeMode::Local {
                 wyoming_sub.set_local_wake(wake_cfg.words.iter().map(|w| w.name.clone()).collect());
             }
@@ -678,7 +681,10 @@ async fn main() -> anyhow::Result<()> {
         // Voice session task — wake word detection + session state machine
         {
             let led_tx_voice = led_tx.clone();
-            let trigger_tx_voice = wyoming_trigger_tx.clone();
+            let pipeline = wakeword::PipelineLink {
+                trigger_tx: wyoming_trigger_tx.clone(),
+                connected: wyoming_connected.clone(),
+            };
             let detector = wakeword::load_detector(&wake_cfg);
             let arbiter = wakeword::Arbiter::new(&wake_cfg);
             tokio::spawn(async move {
@@ -686,7 +692,7 @@ async fn main() -> anyhow::Result<()> {
                     wakeword_mic,
                     voice_cmd_rx,
                     dsp_trigger_rx,
-                    trigger_tx_voice,
+                    pipeline,
                     led_tx_voice,
                     detector,
                     arbiter,
@@ -808,6 +814,7 @@ async fn main() -> anyhow::Result<()> {
             let led_tx_btn = led_tx.clone();
             let network_cmd_tx_btn = network_cmd_tx.clone();
             let group_tx_btn = group_cmd_tx.clone();
+            let wyoming_connected_btn = wyoming_connected.clone();
             let mic_muted = Arc::new(std::sync::atomic::AtomicBool::new(false));
             tokio::spawn(async move {
                 use encore_common::protocol::SpotifyAction;
@@ -821,15 +828,31 @@ async fn main() -> anyhow::Result<()> {
                             });
                         }
                         led::ButtonAction::VoiceTrigger => {
-                            info!("Button: voice trigger (push-to-talk)");
-                            if let Some(ref tx) = led_tx_btn {
-                                let _ = tx.try_send(led::LedCmd::PlayBin {
-                                    name: "L_101_c_listening".into(),
-                                    repeat: true,
+                            let connected =
+                                wyoming_connected_btn.load(std::sync::atomic::Ordering::Relaxed);
+                            if let Some(tx) = led_tx_btn.clone() {
+                                tokio::spawn(async move {
+                                    let _ =
+                                        tx.send(led::LedCmd::Animate(wakeword::LISTENING)).await;
+                                    // Without Home Assistant no turn starts or ends to
+                                    // stop the ring, so it shows the press briefly.
+                                    if !connected {
+                                        tokio::time::sleep(Duration::from_millis(1500)).await;
+                                        let _ = tx
+                                            .send(led::LedCmd::Animate(
+                                                encore_common::protocol::LedAnimation::Off,
+                                            ))
+                                            .await;
+                                    }
                                 });
                             }
-                            let _ =
-                                wyoming_trigger_tx.try_send(wyoming::PipelineTrigger::PushToTalk);
+                            if connected {
+                                info!("Button: voice trigger (push-to-talk)");
+                                let _ = wyoming_trigger_tx
+                                    .try_send(wyoming::PipelineTrigger::PushToTalk);
+                            } else {
+                                info!("Button: voice trigger, but no Home Assistant is connected");
+                            }
                         }
                         led::ButtonAction::MicToggle => {
                             let current = mic_muted.load(std::sync::atomic::Ordering::Relaxed);

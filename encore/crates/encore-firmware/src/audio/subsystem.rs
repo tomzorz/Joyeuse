@@ -19,6 +19,15 @@ use std::sync::{Arc, Condvar, Mutex};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 
+/// DSP events read per 200 ms poll at most. The drain runs on an async worker,
+/// and every read parses as some event (`Unknown` included), so unbounded, a
+/// data-ready line (GPIO 12) stuck high would spin it forever.
+const DSP_EVENTS_PER_TICK: usize = 4;
+
+/// Polls in a row that may find GPIO 12 still high (5 s) before event draining
+/// is switched off.
+const DSP_EVENTS_SATURATED_TICKS: u32 = 25;
+
 /// Audio hardware power state.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -622,7 +631,7 @@ impl Subsystem for AudioSubsystem {
         // On when a DSP-gated wake word is configured (set_dsp_trigger_tx), or with
         // ENCORE_DSP_EVENTS=1 to drain events into the log.
         // ponytail: promote to the default + bootup-gated unmute once verified on hardware.
-        let dsp_events_enabled =
+        let mut dsp_events_enabled =
             self.dsp_trigger_tx.is_some() || std::env::var("ENCORE_DSP_EVENTS").is_ok();
         if dsp_events_enabled {
             match dsp.init_gpio() {
@@ -767,6 +776,8 @@ impl Subsystem for AudioSubsystem {
         // The stock dsp-client polled for DSP events every 200 ms.
         let mut dsp_event_tick = tokio::time::interval(std::time::Duration::from_millis(200));
         dsp_event_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        // Consecutive ticks that hit DSP_EVENTS_PER_TICK, i.e. found GPIO 12 still high.
+        let mut dsp_events_saturated = 0u32;
         power_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut idle_elapsed_secs = 0u32;
 
@@ -782,7 +793,11 @@ impl Subsystem for AudioSubsystem {
                 // Drain unsolicited DSP events (opt-in, see dsp_events_enabled). An idle
                 // poll is one GPIO read; only a pending event costs an SPI transfer.
                 _ = dsp_event_tick.tick(), if dsp_events_enabled => {
-                    while let Ok(Some(ev)) = dsp.poll_event() {
+                    let mut last = None;
+                    let mut read = 0;
+                    while read < DSP_EVENTS_PER_TICK {
+                        let Ok(Some(ev)) = dsp.poll_event() else { break };
+                        read += 1;
                         match ev {
                             DspEvent::TriggerFound => {
                                 info!("Audio: DSP wake word trigger");
@@ -790,8 +805,25 @@ impl Subsystem for AudioSubsystem {
                                     let _ = tx.try_send(());
                                 }
                             }
-                            other => info!("Audio: DSP event {:?}", other),
+                            ref other if dsp_events_saturated == 0 => {
+                                info!("Audio: DSP event {:?}", other)
+                            }
+                            _ => {}
                         }
+                        last = Some(ev);
+                    }
+                    dsp_events_saturated = if read == DSP_EVENTS_PER_TICK {
+                        dsp_events_saturated + 1
+                    } else {
+                        0
+                    };
+                    if dsp_events_saturated == DSP_EVENTS_SATURATED_TICKS {
+                        warn!(
+                            "Audio: DSP data-ready (GPIO 12) stayed high for {} s, last read {:?}; DSP events off, so DSP-gated wake words cannot fire",
+                            DSP_EVENTS_SATURATED_TICKS / 5,
+                            last,
+                        );
+                        dsp_events_enabled = false;
                     }
                 }
                 _ = power_tick.tick() => {

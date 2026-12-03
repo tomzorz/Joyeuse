@@ -309,7 +309,7 @@ Each `[[wakeword.words]]` entry:
 | `name`      | string         | —       | Name sent to Home Assistant in the `detection` event, e.g. `"hey_cortana"`. Underscores become spaces in the phrase the satellite advertises. |
 | `model`     | string         | —       | openWakeWord classifier model: a file name under `/lsync/encore/wakewords/`, or an absolute path. |
 | `threshold` | f32            | `0.5`   | Model score (0 to 1) at or above which the word counts as heard. |
-| `dsp_gate`  | bool           | `false` | Also require the DSP's built-in "Hey Cortana" trigger within `gate_window_ms` of the model hit. Only meaningful for a "hey cortana" model: the stock speaker used the DSP's detector as a first stage too, and it alone false-triggers too easily. Turns DSP event polling on. |
+| `dsp_gate`  | bool           | `false` | Also require the DSP's built-in "Hey Cortana" trigger within `gate_window_ms` of the model hit. Only meaningful for a "hey cortana" model: the stock speaker used the DSP's detector as a first stage too, and it alone false-triggers too easily. Turns DSP event polling on. The DSP sends no trigger under Encore yet, so a gated word never fires (see [Wake Words](wakeword.md)). |
 | `pipeline`  | string or null | *unset* | Home Assistant pipeline to run for this word; unset uses the satellite's pipeline. |
 
 The models, how detection works and how to tune it are in [Wake Words](wakeword.md). Wake word changes currently require a reboot.

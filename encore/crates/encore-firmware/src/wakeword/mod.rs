@@ -19,12 +19,41 @@ use crate::led;
 use crate::wyoming::PipelineTrigger;
 use encore_common::config::WakeWordConfig;
 #[cfg(target_os = "linux")]
+use encore_common::protocol::LedAnimation;
+#[cfg(target_os = "linux")]
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(target_os = "linux")]
+use std::sync::Arc;
+#[cfg(target_os = "linux")]
 use tokio::sync::mpsc;
 #[cfg(target_os = "linux")]
 use tracing::{debug, info, warn};
 
 /// Capture stream rate; the arbiter's clock counts samples of it.
 const SAMPLE_RATE: u64 = 16_000;
+
+/// The ring while the speaker listens after a wake word or the voice button:
+/// a blue light running around once a second. Stock's listening animation
+/// (`L_101_c_listening`) is not in the firmware image.
+#[cfg(target_os = "linux")]
+pub const LISTENING: LedAnimation = LedAnimation::Spin {
+    r: 0,
+    g: 140,
+    b: 255,
+    speed: 12,
+};
+
+/// How long the ring shows a wake word heard with no Home Assistant connected.
+#[cfg(target_os = "linux")]
+const HEARD_FLASH: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Where an accepted wake word goes: a Wyoming pipeline, while a client
+/// (Home Assistant) is connected to the satellite.
+#[cfg(target_os = "linux")]
+pub struct PipelineLink {
+    pub trigger_tx: mpsc::Sender<PipelineTrigger>,
+    pub connected: Arc<AtomicBool>,
+}
 
 /// Where wake word models live: openWakeWord's `melspectrogram.onnx` and
 /// `embedding_model.onnx`, and each word's model unless it names an absolute path.
@@ -58,6 +87,156 @@ pub fn load_detector(cfg: &WakeWordConfig) -> Box<dyn WakeWordDetector> {
         Err(e) => {
             warn!("Wake word: {:#}; only push-to-talk starts a turn", e);
             Box::new(detector::StubDetector)
+        }
+    }
+}
+
+/// Samples of capture audio the detector thread takes at a time: 80 ms, one
+/// openWakeWord hop. Capture chunks are about 5 ms, far finer than it works in.
+#[cfg(target_os = "linux")]
+const DETECTOR_BLOCK: usize = 1280;
+
+/// Blocks the detector thread may lag behind (about 1.3 s) before newer audio
+/// is dropped. It must never back up into the capture pipeline, but a batched
+/// embedding run holds it for up to about 180 ms at a time, so the queue has to
+/// span several of those.
+#[cfg(target_os = "linux")]
+const DETECTOR_QUEUE: usize = 16;
+
+/// How often the detector thread reports how hard it works.
+#[cfg(target_os = "linux")]
+const STATS_EVERY_SAMPLES: u64 = SAMPLE_RATE * 30;
+
+/// Audio for the detector thread, with the capture clock at its end and the
+/// reset generation it was fed in.
+#[cfg(target_os = "linux")]
+struct DetectorBlock {
+    audio: Vec<i16>,
+    at: u64,
+    generation: u64,
+}
+
+/// The detector on a thread of its own, at a lower scheduling priority.
+///
+/// Inference costs a large share of a Cortex-A7 core. Run on an async worker
+/// (even inside `block_in_place`) it starved the runtime once it could not keep
+/// up with real time: the web server, SSH and the watchdog's pets stalled, and
+/// the watchdog reset the speaker. Here it runs niced, behind a bounded queue
+/// that drops audio rather than grow, so the rest of the firmware always comes
+/// first. Nothing on the async side ever waits for it: a reset bumps a
+/// generation, and the thread discards audio and hits from older ones.
+#[cfg(target_os = "linux")]
+struct DetectorThread {
+    tx: std::sync::mpsc::SyncSender<DetectorBlock>,
+    hits: mpsc::UnboundedReceiver<(Detection, u64, u64)>,
+    /// Capture audio not yet a whole block.
+    pending: Vec<i16>,
+    generation: Arc<AtomicU64>,
+    /// Samples dropped since the last report.
+    dropped: Arc<AtomicU64>,
+}
+
+#[cfg(target_os = "linux")]
+impl DetectorThread {
+    fn spawn(mut detector: Box<dyn WakeWordDetector>) -> Self {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<DetectorBlock>(DETECTOR_QUEUE);
+        let (hit_tx, hits) = mpsc::unbounded_channel();
+        let generation = Arc::new(AtomicU64::new(0));
+        let dropped = Arc::new(AtomicU64::new(0));
+        let (generation_seen, dropped_seen) = (generation.clone(), dropped.clone());
+        let spawned = std::thread::Builder::new()
+            .name("wake-word".into())
+            .spawn(move || {
+                // SAFETY: setpriority(2) on the calling thread (who = 0).
+                unsafe {
+                    libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+                }
+                let mut reset_to = 0;
+                let mut busy = std::time::Duration::ZERO;
+                let mut worst = std::time::Duration::ZERO;
+                let mut samples: u64 = 0;
+                while let Ok(block) = rx.recv() {
+                    let current = generation_seen.load(Ordering::Relaxed);
+                    if current != reset_to {
+                        detector.reset();
+                        reset_to = current;
+                    }
+                    if block.generation != current {
+                        continue;
+                    }
+                    let started = std::time::Instant::now();
+                    let hit = detector.feed(&block.audio);
+                    let took = started.elapsed();
+                    busy += took;
+                    worst = worst.max(took);
+                    samples += block.audio.len() as u64;
+                    if samples >= STATS_EVERY_SAMPLES {
+                        let audio = samples as f64 / SAMPLE_RATE as f64;
+                        let lost = dropped_seen.swap(0, Ordering::Relaxed) as f64 / SAMPLE_RATE as f64;
+                        info!(
+                            "Wake word: inference took {:.0}% of real time over {:.0} s (slowest block {} ms), {:.1} s of audio dropped",
+                            busy.as_secs_f64() / audio * 100.0,
+                            audio,
+                            worst.as_millis(),
+                            lost,
+                        );
+                        busy = std::time::Duration::ZERO;
+                        worst = std::time::Duration::ZERO;
+                        samples = 0;
+                    }
+                    if let Some(hit) = hit {
+                        if hit_tx.send((hit, block.at, block.generation)).is_err() {
+                            return;
+                        }
+                    }
+                }
+            });
+        if let Err(e) = spawned {
+            warn!("Wake word: cannot start the detector thread: {}", e);
+        }
+        Self {
+            tx,
+            hits,
+            pending: Vec::with_capacity(DETECTOR_BLOCK * 2),
+            generation,
+            dropped,
+        }
+    }
+
+    /// Gather a capture chunk into the next block, and hand the block over
+    /// once whole, or drop it when the detector is behind.
+    fn feed(&mut self, chunk: Vec<i16>, at: u64) {
+        self.pending.extend_from_slice(&chunk);
+        if self.pending.len() < DETECTOR_BLOCK {
+            return;
+        }
+        let audio = std::mem::replace(&mut self.pending, Vec::with_capacity(DETECTOR_BLOCK * 2));
+        let samples = audio.len() as u64;
+        let generation = self.generation.load(Ordering::Relaxed);
+        let block = DetectorBlock {
+            audio,
+            at,
+            generation,
+        };
+        if self.tx.try_send(block).is_err() {
+            self.dropped.fetch_add(samples, Ordering::Relaxed);
+        }
+    }
+
+    /// Start over: the detector forgets what it heard, and audio and hits
+    /// still in flight are discarded.
+    fn reset(&mut self) {
+        self.pending.clear();
+        self.generation.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The next model hit on audio fed since the last reset.
+    async fn hit(&mut self) -> Option<(Detection, u64)> {
+        loop {
+            let (hit, at, generation) = self.hits.recv().await?;
+            if generation == self.generation.load(Ordering::Relaxed) {
+                return Some((hit, at));
+            }
         }
     }
 }
@@ -219,19 +398,30 @@ pub async fn voice_session_task(
     mut mic_rx: CaptureConsumer,
     mut cmd_rx: mpsc::Receiver<VoiceCmd>,
     mut dsp_trigger_rx: Option<mpsc::Receiver<()>>,
-    trigger_tx: mpsc::Sender<PipelineTrigger>,
+    pipeline: PipelineLink,
     led_tx: Option<mpsc::Sender<led::LedCmd>>,
-    mut detector: Box<dyn WakeWordDetector>,
+    detector: Box<dyn WakeWordDetector>,
     mut arbiter: Arbiter,
 ) {
     let mut state = VoiceState::Idle;
     let timeout_duration = tokio::time::Duration::from_secs(30);
     // Sample clock of the capture stream; the arbiter measures windows in it.
     let mut now: u64 = 0;
+    let mut detector = DetectorThread::spawn(detector);
+    // Each session state gets `timeout_duration` from when it was entered. A
+    // `sleep` made inside the select would start over on every pass, and capture
+    // chunks arrive every ~5 ms, so it never fired and a session Home Assistant
+    // never answered stayed Active (and the detector deaf) for good.
+    let mut timed_state = state;
+    let mut deadline = tokio::time::Instant::now() + timeout_duration;
 
     info!("VoiceSession: started (state=Idle)");
 
     loop {
+        if state != timed_state {
+            timed_state = state;
+            deadline = tokio::time::Instant::now() + timeout_duration;
+        }
         // Owned DSP triggers are taken out of the Option for the select below.
         let dsp_trigger = async {
             match dsp_trigger_rx.as_mut() {
@@ -249,13 +439,12 @@ pub async fn voice_session_task(
                             return;
                         };
                         now += chunk.len() as u64;
-                        // Inference takes a while on the Cortex-A7; keep it off the
-                        // async worker so the other tasks keep running.
-                        let hit = tokio::task::block_in_place(|| detector.feed(&chunk));
-                        let Some(hit) = hit else { continue };
+                        detector.feed(chunk, now);
+                    }
+                    Some((hit, at)) = detector.hit() => {
                         info!("VoiceSession: model hit '{}' (score {:.2})", hit.name, hit.score);
-                        if let Some(trigger) = arbiter.model_hit(&hit.name, now) {
-                            state = start_session(trigger, &trigger_tx, led_tx.as_ref());
+                        if let Some(trigger) = arbiter.model_hit(&hit.name, at) {
+                            state = start_session(trigger, &pipeline, led_tx.as_ref());
                         } else {
                             debug!("VoiceSession: '{}' waits for a DSP trigger", hit.name);
                         }
@@ -268,7 +457,7 @@ pub async fn voice_session_task(
                         }
                         info!("VoiceSession: DSP trigger");
                         if let Some(trigger) = arbiter.dsp_trigger(now) {
-                            state = start_session(trigger, &trigger_tx, led_tx.as_ref());
+                            state = start_session(trigger, &pipeline, led_tx.as_ref());
                         } else {
                             debug!("VoiceSession: DSP trigger waits for a model hit");
                         }
@@ -300,7 +489,7 @@ pub async fn voice_session_task(
                             (_, Some(VoiceCmd::PipelineComplete | VoiceCmd::Abort))
                             | (VoiceState::Responding, Some(VoiceCmd::TtsDone)) => {
                                 info!("VoiceSession: session ended ({:?})", state);
-                                state = end_session(detector.as_mut(), &mut arbiter);
+                                state = end_session(&mut detector, &mut arbiter, led_tx.as_ref());
                             }
                             (_, None) => return,
                             _ => {}
@@ -312,11 +501,13 @@ pub async fn voice_session_task(
                             now += chunk.len() as u64;
                         }
                     }
-                    // A DSP trigger mid-session is the session's own audio; drop it.
+                    // A DSP trigger mid-session is the session's own audio; drop it,
+                    // and model hits still in flight from before the session.
                     _ = dsp_trigger => {}
-                    _ = tokio::time::sleep(timeout_duration) => {
+                    _ = detector.hits.recv() => {}
+                    _ = tokio::time::sleep_until(deadline) => {
                         warn!("VoiceSession: timeout in {:?} state, aborting", state);
-                        state = end_session(detector.as_mut(), &mut arbiter);
+                        state = end_session(&mut detector, &mut arbiter, led_tx.as_ref());
                     }
                 }
             }
@@ -327,27 +518,47 @@ pub async fn voice_session_task(
 #[cfg(target_os = "linux")]
 fn start_session(
     trigger: PipelineTrigger,
-    trigger_tx: &mpsc::Sender<PipelineTrigger>,
+    pipeline: &PipelineLink,
     led_tx: Option<&mpsc::Sender<led::LedCmd>>,
 ) -> VoiceState {
+    if !pipeline.connected.load(Ordering::Relaxed) {
+        // Nobody to answer: show that the word was heard and keep listening,
+        // rather than a session that times out after 30 s, deaf all along.
+        info!(
+            "VoiceSession: wake word accepted: {:?}, but no Home Assistant is connected",
+            trigger
+        );
+        if let Some(tx) = led_tx.cloned() {
+            tokio::spawn(async move {
+                let _ = tx.send(led::LedCmd::Animate(LISTENING)).await;
+                tokio::time::sleep(HEARD_FLASH).await;
+                let _ = tx.send(led::LedCmd::Animate(LedAnimation::Off)).await;
+            });
+        }
+        return VoiceState::Idle;
+    }
     info!("VoiceSession: wake word accepted: {:?}", trigger);
-    if let Err(e) = trigger_tx.try_send(trigger) {
+    if let Err(e) = pipeline.trigger_tx.try_send(trigger) {
         warn!("VoiceSession: could not start a Wyoming pipeline: {}", e);
         return VoiceState::Idle;
     }
     if let Some(tx) = led_tx {
-        let _ = tx.try_send(led::LedCmd::PlayBin {
-            name: "L_101_c_listening".into(),
-            repeat: true,
-        });
+        let _ = tx.try_send(led::LedCmd::Animate(LISTENING));
     }
     VoiceState::Active
 }
 
 #[cfg(target_os = "linux")]
-fn end_session(detector: &mut dyn WakeWordDetector, arbiter: &mut Arbiter) -> VoiceState {
+fn end_session(
+    detector: &mut DetectorThread,
+    arbiter: &mut Arbiter,
+    led_tx: Option<&mpsc::Sender<led::LedCmd>>,
+) -> VoiceState {
     detector.reset();
     arbiter.clear_pending();
+    if let Some(tx) = led_tx {
+        let _ = tx.try_send(led::LedCmd::Animate(LedAnimation::Off));
+    }
     VoiceState::Idle
 }
 
