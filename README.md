@@ -19,6 +19,7 @@ Spotify does not allow Soloist to be redistributed, so the firmware leaves it ou
 - Tapping the top toggles play and pause and flashes the center LED; the center stays red while the microphones are muted.
 - Writes to the DSP follow its flow-control handshake, so polling the DSP for events no longer takes the speaker down.
 - Root's SSH keys live on the data partition and survive flashes, and every speaker makes SSH host keys of its own instead of sharing the stock one.
+- No desktop or mobile app and no artwork: the speaker serves the dashboard to any browser, and the name is plain text.
 
 ## Plans
 
@@ -30,7 +31,7 @@ Joyeuse will keep moving away from Encore. Next:
 
 ## Status
 
-A hobby project running on two speakers. Spotify, the volume ring, the buttons and LEDs, and on-speaker wake words work on them. Bluetooth, multi-speaker groups, Home Assistant over MQTT, the Wyoming voice satellite, WireGuard and the desktop and mobile app come from Encore and have not been re-tested in Joyeuse; Encore itself called groups, WireGuard and the app lightly tested, Home Assistant a proof of concept, and the Wyoming satellite not yet validated end to end.
+A hobby project running on two speakers. Spotify, the volume ring, the buttons and LEDs, and on-speaker wake words work on them. Bluetooth, multi-speaker groups, Home Assistant over MQTT, the Wyoming voice satellite and WireGuard come from Encore and have not been re-tested in Joyeuse; Encore itself called groups and WireGuard lightly tested, Home Assistant a proof of concept, and the Wyoming satellite not yet validated end to end.
 
 ## Getting started
 
@@ -54,7 +55,7 @@ Coming from Encore: flash a full Joyeuse image. On first boot it moves the speak
 
 ## Credits
 
-Joyeuse is Encore with changes on top. Scott Norton's [Encore](https://github.com/ScottNorton/Encore) did the hard part: the reverse engineering, the Rust firmware and its recovery design, the dashboard and app, and the documentation, which together are most of this repository. Encore in turn built on [coggy9](https://github.com/coggy9)'s [HKHacking](https://github.com/coggy9/HKHacking) research and on Harman publishing the GPL kernel source. Wake word detection runs [openWakeWord](https://github.com/dscripka/openWakeWord)'s models through [tract](https://github.com/sonos/tract); the rest builds on [Tokio](https://tokio.rs/), [Axum](https://github.com/tokio-rs/axum), [boringtun](https://github.com/cloudflare/boringtun), [wasm-pack](https://rustwasm.github.io/wasm-pack/) and [Zig](https://ziglang.org/).
+Joyeuse is Encore with changes on top. Scott Norton's [Encore](https://github.com/ScottNorton/Encore) did the hard part: the reverse engineering, the Rust firmware and its recovery design, the dashboard, and the documentation, which together are most of this repository. Encore in turn built on [coggy9](https://github.com/coggy9)'s [HKHacking](https://github.com/coggy9/HKHacking) research and on Harman publishing the GPL kernel source. Wake word detection runs [openWakeWord](https://github.com/dscripka/openWakeWord)'s models through [tract](https://github.com/sonos/tract); the rest builds on [Tokio](https://tokio.rs/), [Axum](https://github.com/tokio-rs/axum), [boringtun](https://github.com/cloudflare/boringtun), [wasm-pack](https://rustwasm.github.io/wasm-pack/) and [Zig](https://ziglang.org/).
 
 ## Legal
 

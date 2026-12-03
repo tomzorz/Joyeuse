@@ -112,10 +112,6 @@ pub fn init_after_boot(landing: &str) {
     // Set up touch swipe between control destinations
     setup_swipe_navigation();
 
-    // Desktop Tauri: add body class for drag region
-    apply_desktop_mode();
-    dom::set_timeout(apply_desktop_mode, 150);
-
     // Sync localStorage speaker host into state (boot.rs may have set it already)
     if let Some(host) = dom::get_local("joyeuse_speaker_host") {
         crate::state::with_mut(|s| {
@@ -149,7 +145,6 @@ fn build_header() -> web_sys::Element {
     dom::set_class(&left, "header-left");
     dom::append(&header, &left);
 
-    // Window control buttons — placed in a header-right container
     let right = dom::create_div();
     dom::set_style(&right, "display", "flex");
     dom::set_style(&right, "align-items", "center");
@@ -187,88 +182,7 @@ fn build_header() -> web_sys::Element {
     }
     dom::append(&right, &gear);
 
-    // Window control buttons — desktop only (Android has its own chrome)
-    if dom::is_desktop_app() {
-        // Vertical divider between hamburger and window controls
-        let divider = dom::create_el("span");
-        dom::set_class(&divider, "header-divider");
-        dom::append(&right, &divider);
-
-        let btn_min = dom::create_el("button");
-        dom::set_class(&btn_min, "wc-btn wc-minimize");
-        btn_min.set_inner_html(r#"<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="5.5" width="10" height="1" fill="currentColor"/></svg>"#);
-        dom::set_attr(&btn_min, "aria-label", "Minimize");
-        dom::set_attr(&btn_min, "title", "Minimize");
-        {
-            let cb = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                wnd_eval("minimize()");
-            }) as Box<dyn FnMut(_)>);
-            btn_min
-                .add_event_listener_with_callback("click", cb.as_ref().unchecked_ref())
-                .unwrap();
-            cb.forget();
-        }
-        dom::append(&right, &btn_min);
-
-        let btn_max = dom::create_el("button");
-        btn_max.set_id("wc-maximize-btn");
-        dom::set_class(&btn_max, "wc-btn wc-maximize");
-        // Two SVGs: maximize (single rect) shown by default, restore (overlapping rects) hidden
-        // Two SVGs: maximize icon (single rect) and restore icon (overlapping rects).
-        // CSS toggles visibility via .maximized class on the button.
-        btn_max.set_inner_html(r#"<svg class="wc-icon-maximize" width="12" height="12" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><svg class="wc-icon-restore" width="12" height="12" viewBox="0 0 12 12"><rect x="3" y="0.5" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="0.5" y="3" width="8" height="8" rx="1" fill="var(--bg-header, #1a1a2e)" stroke="currentColor" stroke-width="1.2"/></svg>"#);
-        dom::set_attr(&btn_max, "aria-label", "Maximize");
-        dom::set_attr(&btn_max, "title", "Maximize");
-        {
-            let cb = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                wnd_eval("toggleMaximize()");
-                // Swap icon after a short delay to let the state change
-                dom::set_timeout(update_maximize_icon, 50);
-            }) as Box<dyn FnMut(_)>);
-            btn_max
-                .add_event_listener_with_callback("click", cb.as_ref().unchecked_ref())
-                .unwrap();
-            cb.forget();
-        }
-        dom::append(&right, &btn_max);
-
-        let btn_close = dom::create_el("button");
-        dom::set_class(&btn_close, "wc-btn wc-close");
-        btn_close.set_inner_html(r#"<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>"#);
-        dom::set_attr(&btn_close, "aria-label", "Close");
-        dom::set_attr(&btn_close, "title", "Close");
-        {
-            let cb = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                wnd_eval("close()");
-            }) as Box<dyn FnMut(_)>);
-            btn_close
-                .add_event_listener_with_callback("click", cb.as_ref().unchecked_ref())
-                .unwrap();
-            cb.forget();
-        }
-        dom::append(&right, &btn_close);
-    }
-
     dom::append(&header, &right);
-
-    // Drag the window when mousedown on the header (not on buttons/interactive elements).
-    // Uses Tauri's startDragging() API — CSS -webkit-app-region doesn't work in WebView2.
-    if dom::is_desktop_app() {
-        let cb = Closure::wrap(Box::new(move |e: web_sys::MouseEvent| {
-            // Don't drag if the click target is a button or inside one
-            if let Some(target) = e.target() {
-                let el: web_sys::Element = target.dyn_into().unwrap();
-                if el.closest("button").ok().flatten().is_some() {
-                    return;
-                }
-            }
-            wnd_eval("startDragging()");
-        }) as Box<dyn FnMut(_)>);
-        header
-            .add_event_listener_with_callback("mousedown", cb.as_ref().unchecked_ref())
-            .unwrap();
-        cb.forget();
-    }
 
     header
 }
@@ -768,43 +682,6 @@ pub fn set_connection_status(connected: bool) {
     mini_update();
 }
 
-/// Update the device name displayed in the header.
-///
-/// Shows the device name next to the "JOYEUSE" brand when it differs from the
-/// default ("Joyeuse"). This lets users identify which device they're controlling
-/// when they have multiple Joyeuse speakers on their network.
-/// Apply desktop-app mode: add body class for drag and show window controls.
-/// Called immediately and again after a short delay to handle late __TAURI__ injection.
-fn apply_desktop_mode() {
-    if dom::is_desktop_app() {
-        dom::add_class(&dom::body(), "desktop-app");
-        if let Some(wc) = dom::get_el("window-controls") {
-            dom::set_style(&wc, "display", "flex");
-        }
-    }
-}
-
-/// Call a method on the Tauri window object (e.g. "minimize()", "close()").
-fn wnd_eval(method: &str) {
-    let code = format!("window.__TAURI__.window.getCurrentWindow().{}", method);
-    let _ = js_sys::eval(&code);
-}
-
-/// Swap the maximize/restore icon based on the current window state.
-fn update_maximize_icon() {
-    // Run entirely in JS to avoid SVG className issues in WASM
-    let _ = js_sys::eval(
-        "window.__TAURI__.window.getCurrentWindow().isMaximized().then(function(m){\
-            var b=document.getElementById('wc-maximize-btn');\
-            if(b){if(m){b.classList.add('maximized')}else{b.classList.remove('maximized')}\
-            b.title=m?'Restore Down':'Maximize';b.setAttribute('aria-label',b.title)}\
-        })",
-    );
-}
-
-/// Transition the unified logo to a new state.
-///
-/// States: "loading" (centered 60px), "header" (top-left 32px), "hero" (centered 80px).
 /// Toggle connect mode — hides system menu items and conn-dot.
 ///
 /// On the connect screen (and during connecting), the user has no active

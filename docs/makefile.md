@@ -22,21 +22,6 @@ and embedded in the ARM binary at compile time via `rust-embed`.
 `make firmware` depends on `make joyeuse` — the ARM binary must exist before
 packaging the rootfs.
 
-### Desktop & Mobile App
-
-| Target | Environment | Dependencies | Output | Description |
-|--------|-------------|-------------|--------|-------------|
-| `make app` | Any (Rust, Tauri) | `app-dist`, `app-icons` | `build/desktop/*.msi`, `*.exe`, `*.dmg`, `*.deb`, `*.AppImage` | Production desktop app build |
-| `make app-dev` | Any (Rust, Tauri) | `app-dist`, `app-icons` | — | Launch desktop app in dev mode (hot reload) |
-| `make app-android` | Windows (Android SDK) | `app-dist`, `app-icons` | `build/android/Joyeuse.apk`, `*.aab` | Signed Android APK + AAB |
-| `make app-android-dev` | Windows (Android SDK) | `app-dist`, `app-icons` | — | Launch on connected Android device |
-| `make app-dist` | Any | `wasm` | `build/app-dist/` | Assemble web dashboard + branding for Tauri |
-| `make app-icons` | Any (Rust, Tauri) | — | `joyeuse/crates/joyeuse-app/icons/` | Generate platform icons from branding source |
-| `make lint-app` | Any (Rust, Tauri) | — | — | Clippy on the desktop app, warnings denied (`make lint` skips it because Tauri needs system packages). Needs `build/app-dist/`, so run `make app-dist` first |
-
-`make app` clears the WebView2 cache (`%LOCALAPPDATA%/com.joyeuse.speaker/`) before
-building to prevent stale frontend content.
-
 ### Kernel & Kexec
 
 | Target | Environment | Dependencies | Output | Description |
@@ -67,10 +52,6 @@ building to prevent stale frontend content.
 
 ```
 firmware ──► joyeuse ──► wasm
-app ──► app-dist ──► wasm
-     └► app-icons
-app-android ──► app-dist ──► wasm
-            └► app-icons
 ```
 
 ## Build Outputs
@@ -83,15 +64,6 @@ build/
 ├── firmware/
 │   ├── 83_IMAGE            Full flashable image
 │   └── rootfs.squashfs     OTA-flashable rootfs
-├── desktop/
-│   ├── *.msi               Windows installer
-│   ├── *-setup.exe         Windows NSIS installer
-│   ├── *.dmg               macOS disk image
-│   ├── *.deb               Linux Debian package
-│   └── *.AppImage          Linux AppImage
-├── android/
-│   ├── Joyeuse.apk         Signed Android APK
-│   └── *.aab               Android App Bundle
 └── kernel/
     └── zImage-dtb           6.1 kernel for kexec
 ```
@@ -123,7 +95,6 @@ Runs on pull requests to `main`, every Monday at 06:00 UTC, and on manual dispat
 | Job | What it runs | Purpose |
 |-----|-------------|---------|
 | **Test** | `make test`, then `make lint` | Unit tests (host-only), rustfmt and clippy |
-| **Desktop app** | `make lint-app`, with a placeholder `build/app-dist` | Proves the Tauri app still compiles, clippy-clean |
 | **Build ARM binary** | `wasm-pack build` → `cargo zigbuild --release` → `llvm-strip` | Verify ARM binary compiles, upload as artifact |
 | **Build firmware image** | Downloads stock image → `build_firmware.sh` | Proves the combined image builds; nothing is uploaded |
 | **Verify** | `make verify VERIFY_ARGS=--history` | Credential leak + line ending checks |

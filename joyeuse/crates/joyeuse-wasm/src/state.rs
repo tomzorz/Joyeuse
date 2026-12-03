@@ -97,7 +97,7 @@ pub struct AppState {
     /// Boot source: "next", "lsync", "rootfs", "dev", or "unknown".
     pub boot_source: String,
 
-    // ── Standalone app (Tauri) ──
+    // ── Standalone (dashboard not served by the speaker) ──
     /// Speaker host/IP for standalone mode (e.g. "192.168.43.1").
     pub speaker_host: Option<String>,
 

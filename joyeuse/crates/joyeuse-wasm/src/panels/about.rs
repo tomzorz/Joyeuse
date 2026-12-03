@@ -4,10 +4,6 @@ use crate::components::stat_row;
 use crate::dom;
 
 pub fn render(container: &web_sys::Element) {
-    // Wordmark — inline SVG Classical Badge (gold ring + "Joyeuse" + subtitle)
-    let wordmark = crate::brand::build_wordmark();
-    dom::append(container, &wordmark);
-
     let card = dom::create_div();
     dom::set_class(&card, "card");
 

@@ -53,9 +53,6 @@ cargo install cargo-zigbuild
 
 # wasm-pack for dashboard
 cargo install wasm-pack
-
-# Tauri CLI for desktop/mobile app (optional)
-cargo install tauri-cli@^2
 ```
 
 The Rust toolchain version and targets are pinned in `joyeuse/rust-toolchain.toml` — rustup will install them automatically on first build.
@@ -85,42 +82,6 @@ This builds both the WASM web dashboard and the ARM binary:
 The binary is statically linked against musl libc — no shared library dependencies on the device.
 
 Output: `build/joyeuse` (stripped, statically linked)
-
-## Step 2b: Build Desktop/Mobile App (Optional)
-
-The Joyeuse app wraps the WASM dashboard in a native app via Tauri v2. This step is optional — the speaker's built-in web server serves the same dashboard.
-
-### Desktop (Windows)
-
-```bash
-make app
-```
-
-This builds the WASM dashboard, generates app icons, and produces native installers (MSI + NSIS on Windows). Output: `build/desktop/`.
-
-For development with hot reload:
-
-```bash
-make app-dev
-```
-
-### Android
-
-Requires Android SDK and NDK. Follow the [Tauri v2 Android prerequisites](https://v2.tauri.app/start/prerequisites/#android).
-
-```bash
-make app-android
-```
-
-Output: `build/android/Joyeuse.apk` (signed with a debug keystore).
-
-For development:
-
-```bash
-make app-android-dev
-```
-
-See [app.md](app.md) for full details on platforms and usage.
 
 ## Step 3: Build Firmware
 

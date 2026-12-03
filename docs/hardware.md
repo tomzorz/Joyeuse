@@ -508,8 +508,7 @@ ADB).
 | Windows driver | Built-in RNDIS, bound automatically via Microsoft OS descriptors (no install) |
 
 Over the link you reach the web dashboard at `http://10.55.55.1/`, SSH at
-`root@10.55.55.1`, and the same HTTP/WebSocket API the desktop and mobile apps
-use.
+`root@10.55.55.1`, and the same HTTP/WebSocket API as over WiFi.
 
 **Known limitation — fixed 400-byte MTU.** The `mv_udc` controller stalls
 multi-packet bulk transfers. The workaround is to pin the gadget MTU at 400

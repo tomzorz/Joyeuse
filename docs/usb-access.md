@@ -2,8 +2,8 @@
 
 How to reach the speaker over a USB cable, with no WiFi involved. The speaker exposes a USB
 network gadget: plug it into a computer and it appears as a USB network adapter at the
-address `10.55.55.1`. From there you get the web dashboard, SSH, and the same API the
-desktop and mobile apps use.
+address `10.55.55.1`. From there you get the web dashboard, SSH, and the same API as
+over WiFi.
 
 This works independently of WiFi and comes up automatically at boot, so it also doubles as a
 recovery channel when WiFi or the access point is unavailable.

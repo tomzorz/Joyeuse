@@ -1,6 +1,6 @@
 // Service Worker — network-first for the app shell (so a new firmware build is
-// picked up without a manual cache clear), cache-first for immutable branding.
-const CACHE_VERSION = '2';
+// picked up without a manual cache clear), cache-first for the manifest.
+const CACHE_VERSION = '3';
 const CACHE_NAME = `joyeuse-v${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [
@@ -9,14 +9,6 @@ const STATIC_ASSETS = [
   '/manifest.json',
   '/pkg/joyeuse_wasm.js',
   '/pkg/joyeuse_wasm_bg.wasm',
-  '/branding/favicon-dark.png',
-  '/branding/favicon-light.png',
-  '/branding/logo-mark-dark.png',
-  '/branding/logo-mark-light.png',
-  '/branding/logo-wordmark-dark.png',
-  '/branding/logo-wordmark-light.png',
-  '/branding/pwa-icon-192-dark.png',
-  '/branding/pwa-icon-512-dark.png',
 ];
 
 // Install: pre-cache static assets (best-effort — never block activation)
@@ -52,9 +44,9 @@ function isShell(pathname) {
   return pathname === '/' || pathname === '/index.html' || pathname.startsWith('/pkg/');
 }
 
-// Cacheable static asset (branding, manifest) — content rarely changes.
+// Cacheable static asset — content rarely changes.
 function isCacheableStatic(pathname) {
-  return pathname.startsWith('/branding/') || pathname === '/manifest.json';
+  return pathname === '/manifest.json';
 }
 
 self.addEventListener('fetch', (event) => {
@@ -89,7 +81,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Branding/manifest — cache-first for speed.
+  // Manifest and anything else — cache-first for speed.
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;

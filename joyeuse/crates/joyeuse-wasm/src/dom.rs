@@ -185,8 +185,9 @@ where
 
 /// Get the API origin for the speaker.
 ///
-/// In standalone mode (Tauri app), reads the saved speaker host from localStorage.
-/// When served directly from the device, returns `window.location.origin`.
+/// In standalone mode (the dashboard opened from somewhere other than the
+/// speaker), reads the saved speaker host from localStorage. When served
+/// directly from the device, returns `window.location.origin`.
 pub fn api_origin() -> String {
     if let Some(host) = get_local("joyeuse_speaker_host") {
         if host.starts_with("http://") || host.starts_with("https://") {
@@ -197,68 +198,9 @@ pub fn api_origin() -> String {
     window().location().origin().unwrap_or_default()
 }
 
-/// Check if running as a standalone app (not served from the speaker).
+/// Check if running standalone (not served from the speaker).
 pub fn is_standalone() -> bool {
-    has_tauri() || get_local("joyeuse_speaker_host").is_some()
-}
-
-/// Check if the Tauri runtime is available.
-pub fn has_tauri() -> bool {
-    let w = window();
-    let w_ref: &wasm_bindgen::JsValue = w.as_ref();
-    if let Ok(tauri) = js_sys::Reflect::get(w_ref, &"__TAURI__".into()) {
-        !tauri.is_undefined() && !tauri.is_null()
-    } else {
-        false
-    }
-}
-
-/// Invoke a Tauri command by name. Returns the result, or None on error.
-pub async fn tauri_invoke(cmd: &str) -> Option<wasm_bindgen::JsValue> {
-    let code = format!("window.__TAURI__.core.invoke('{}')", cmd);
-    let promise: js_sys::Promise = js_sys::eval(&code).ok()?.dyn_into().ok()?;
-    wasm_bindgen_futures::JsFuture::from(promise).await.ok()
-}
-
-/// Discover speakers via Tauri mDNS backend. Returns (name, host_ip) pairs.
-pub async fn tauri_discover_speakers() -> Vec<(String, String)> {
-    let Some(result) = tauri_invoke("discover_speakers").await else {
-        return Vec::new();
-    };
-    let Some(arr) = result.dyn_ref::<js_sys::Array>() else {
-        return Vec::new();
-    };
-    let mut speakers = Vec::new();
-    for i in 0..arr.length() {
-        let item = arr.get(i);
-        let name = js_sys::Reflect::get(&item, &"name".into())
-            .ok()
-            .and_then(|v| v.as_string())
-            .unwrap_or_default();
-        let host = js_sys::Reflect::get(&item, &"host".into())
-            .ok()
-            .and_then(|v| v.as_string())
-            .unwrap_or_default();
-        if !host.is_empty() {
-            speakers.push((name, host));
-        }
-    }
-    speakers
-}
-
-/// Check if running as a Tauri desktop app (not mobile, not browser).
-/// Returns true when `window.__TAURI__` exists and the platform is not Android/iOS.
-pub fn is_desktop_app() -> bool {
-    // On mobile Tauri, __TAURI_INTERNALS__ exists but the user agent reveals the platform.
-    // On desktop Tauri with withGlobalTauri:true, __TAURI__ is injected.
-    is_standalone() && {
-        let ua = window()
-            .navigator()
-            .user_agent()
-            .unwrap_or_default()
-            .to_lowercase();
-        !ua.contains("android") && !ua.contains("iphone") && !ua.contains("ipad")
-    }
+    get_local("joyeuse_speaker_host").is_some()
 }
 
 /// Read a value from localStorage.

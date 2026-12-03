@@ -48,7 +48,7 @@ pub fn reduce_motion() -> bool {
 }
 
 /// Brightest gold (glow/highlight only — ray peak, applause flash) as an RGB
-/// triplet, per theme. Mirrors `brand::palette::DOME`.
+/// triplet, per theme.
 ///
 // `#[allow(dead_code)]`: the canvas tuner needle that consumed this was replaced
 // by the DOM dial bar (it glows via the `--accent-glow` CSS token); the token is

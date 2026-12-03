@@ -22,8 +22,8 @@ pub fn inject() {
     }
 }
 
-// Gold palette vars (--accent, --accent-r/g/b, --accent-hover, --ring-cream, --dome)
-// and logo/wordmark CSS live in brand::css::css() and are prepended by inject().
+// Gold palette vars (--accent, --accent-r/g/b, --accent-hover) and the name
+// element's CSS live in brand::css::css() and are prepended by inject().
 const CSS: &str = r#"
 @font-face {
     font-family: 'Inter';
@@ -40,8 +40,8 @@ const CSS: &str = r#"
     src: url('/fonts/Inter-Medium.woff2') format('woff2');
 }
 :root {
-    /* Center Stage dark (default). Gold vars (--accent*, --dome, --ring-cream)
-       are emitted by brand::css and are not redefined here. */
+    /* Center Stage dark (default). Gold vars (--accent*) are emitted by
+       brand::css and are not redefined here. */
     --stage: #14110d;
     --surface: #1c1610;
     --surface-2: #1d1810;
@@ -205,8 +205,6 @@ html, body {
     -webkit-user-select: text;
     user-select: text;
 }
-/* Desktop app: drag is handled via Tauri startDragging() API on the header.
-   CSS -webkit-app-region doesn't work reliably in WebView2. */
 @supports (height: 100dvh) {
     html, body { height: 100dvh; }
 }
@@ -289,61 +287,6 @@ html, body {
 }
 .gear-btn.open .ham-top { transform: translateY(-2px); }
 .gear-btn.open .ham-bot { transform: translateY(2px); }
-
-/* ── Window Controls (desktop Tauri only) ── */
-.window-controls {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    margin-left: 4px;
-    -webkit-app-region: no-drag;
-    flex-shrink: 0;
-}
-.header-divider {
-    width: 1px;
-    height: 20px;
-    background: var(--border);
-    margin: 0 4px;
-    flex-shrink: 0;
-}
-.wc-btn {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    width: 36px;
-    height: 32px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background .15s, color .15s;
-    -webkit-tap-highlight-color: transparent;
-    -webkit-app-region: no-drag;
-}
-.wc-btn svg {
-    pointer-events: none;
-}
-/* Maximize/restore icon toggle */
-.wc-maximize .wc-icon-restore { display: none; }
-.wc-maximize.maximized .wc-icon-maximize { display: none; }
-.wc-maximize.maximized .wc-icon-restore { display: block; }
-.wc-btn:hover {
-    background: rgba(255,255,255,0.08);
-    color: var(--text);
-}
-.wc-close:hover {
-    background: #e81123;
-    color: #fff;
-}
-@media (prefers-color-scheme: light) {
-    .wc-btn:hover {
-        background: rgba(0,0,0,0.06);
-    }
-    .wc-close:hover {
-        background: #e81123;
-        color: #fff;
-    }
-}
 
 /* ── Tab Navigation ── */
 .tab-nav-wrap {
@@ -1266,25 +1209,14 @@ canvas {
 .field > label { display: block; font-size: 12px; font-weight: 500;
     color: var(--text-secondary); margin-bottom: 4px; }
 
-/* ── Branding ── */
-.about-logo {
-    text-align: center;
-    padding: 20px 0 24px;
-}
-.about-logo img {
-    max-width: 280px;
-    width: 100%;
-    height: auto;
-    object-fit: contain;
-}
-
-/* ── Connect Page (standalone app) ── */
+/* ── Connect Page (standalone) ── */
 .connect-page {
     display: flex; flex-direction: column; align-items: center;
     justify-content: center; min-height: 70vh; padding: 32px 20px;
     text-align: center;
 }
-.connect-logo-spacer { height: 160px; }
+/* Clears the name, which sits fixed above the form (brand::css, .logo-hero). */
+.connect-logo-spacer { height: 96px; }
 .connect-title { font-size: 22px; font-weight: 500; margin-bottom: 8px; }
 .connect-subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 28px; max-width: 320px; }
 .connect-input-row { display: flex; gap: 8px; width: 100%; max-width: 380px; margin-bottom: 12px; }

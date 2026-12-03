@@ -1,6 +1,6 @@
 //! Connect page — manual connection and network scan.
 //!
-//! Shown when running as a standalone app (Tauri or external browser)
+//! Shown when the dashboard runs standalone (opened from somewhere other than the speaker)
 //! and no speaker host has been configured yet.
 
 use crate::dom;
@@ -243,7 +243,8 @@ fn show_status(msg: &str, is_error: bool) {
     }
 }
 
-/// Scan for speakers using mDNS (Tauri) or WebSocket probe (browser fallback).
+/// Look for a speaker in setup mode: a browser cannot browse mDNS, so this
+/// probes the setup access point's address over WebSocket.
 fn scan_for_speakers() {
     if let Some(btn) = dom::get_el("connect-scan-btn") {
         dom::set_text(&btn, "Scanning...");
@@ -251,20 +252,14 @@ fn scan_for_speakers() {
     }
 
     wasm_bindgen_futures::spawn_local(async {
-        let speakers = if dom::has_tauri() {
-            dom::tauri_discover_speakers().await
-        } else {
-            // Browser fallback: probe AP default via WebSocket
-            let mut found = Vec::new();
-            if let Ok(ws) = web_sys::WebSocket::new("ws://192.168.43.1/ws") {
-                sleep(4000).await;
-                if ws.ready_state() == web_sys::WebSocket::OPEN {
-                    found.push(("Joyeuse".to_string(), "192.168.43.1".to_string()));
-                }
-                ws.close().ok();
+        let mut speakers = Vec::new();
+        if let Ok(ws) = web_sys::WebSocket::new("ws://192.168.43.1/ws") {
+            sleep(4000).await;
+            if ws.ready_state() == web_sys::WebSocket::OPEN {
+                speakers.push(("Joyeuse".to_string(), "192.168.43.1".to_string()));
             }
-            found
-        };
+            ws.close().ok();
+        }
 
         show_discovered_speakers(speakers);
         if let Some(btn) = dom::get_el("connect-scan-btn") {

@@ -4,7 +4,6 @@ members = [
     "crates/joyeuse-firmware",
     "crates/joyeuse-common",
     "crates/joyeuse-wasm",
-    "crates/joyeuse-app",
 ]
 
 [workspace.package]

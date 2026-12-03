@@ -112,8 +112,8 @@ routes only to peers on the AP subnet (192.168.43.0/24) or the USB RNDIS link
 (10.55.55.0/24), where a self-signed cert would strand the browser; every other
 client gets `/ca.crt` plus a 308 redirect to HTTPS, so the API never runs in
 cleartext on the LAN. The API has no authentication, so browser requests from
-origins other than the device itself, the desktop app, or localhost are
-rejected, and CORS is limited to that same allowlist.
+origins other than the device itself or localhost are rejected, and CORS
+is limited to that same allowlist.
 
 | Endpoint | Method | Purpose |
 |----------|--------|---------|

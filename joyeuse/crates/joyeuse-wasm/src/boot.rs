@@ -15,27 +15,10 @@ pub fn run() {
     });
 }
 
-/// Update the loading screen status text and fling the ring.
+/// Update the loading screen status text.
 fn set_status(text: &str) {
     if let Some(el) = dom::get_el("loading-status") {
         dom::set_text(&el, text);
-    }
-    fling_ring();
-}
-
-/// Briefly speed up the loading ring rotation for visual feedback.
-fn fling_ring() {
-    let doc = dom::document();
-    if let Ok(Some(ring)) = doc.query_selector(".ring") {
-        dom::add_class(&ring, "fling");
-        dom::set_timeout(
-            move || {
-                if let Ok(Some(ring)) = dom::document().query_selector(".ring") {
-                    dom::remove_class(&ring, "fling");
-                }
-            },
-            800,
-        );
     }
 }
 
@@ -174,11 +157,11 @@ fn boot_demo() {
     );
 }
 
-/// Boot flow for standalone mode (Tauri or external browser).
+/// Boot flow for standalone mode (the dashboard opened from somewhere other
+/// than the speaker).
 ///
 /// 1. Try saved host from localStorage (previous successful connection)
-/// 2. mDNS discovery via Tauri backend (finds any Joyeuse on the network)
-/// 3. Fall through to connect page for manual entry
+/// 2. Fall through to connect page for manual entry
 async fn boot_standalone() {
     // 1. Try saved host
     if let Some(host) = dom::get_local("joyeuse_speaker_host") {
@@ -194,25 +177,7 @@ async fn boot_standalone() {
         dom::remove_local("joyeuse_speaker_host");
     }
 
-    // 2. mDNS discovery (Tauri desktop only)
-    if dom::has_tauri() {
-        set_status("Searching...");
-        let speakers = dom::tauri_discover_speakers().await;
-        if let Some((_name, host)) = speakers.first() {
-            set_status("Connecting...");
-            if try_connect(host, 5000).await {
-                dom::set_local("joyeuse_speaker_host", host);
-                set_status("Syncing...");
-                wait_for_data_gate(5000).await;
-                crate::app::init_after_boot("home");
-                return;
-            }
-            crate::ws::disconnect();
-            crate::state::with_mut(|s| s.speaker_host = None);
-        }
-    }
-
-    // 3. Nothing found — show connect page
+    // 2. Nothing saved, or it did not answer — show connect page
     crate::app::init_after_boot("connect");
 }
 

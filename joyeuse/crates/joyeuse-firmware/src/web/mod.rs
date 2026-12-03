@@ -40,13 +40,6 @@ const CONFIG_PATH: &str = "/lsync/joyeuse/config.toml";
 #[folder = "../../web/"]
 struct Assets;
 
-/// Embedded branding assets (PNGs) from repo root branding/ directory.
-/// Served under /branding/* URL path via the prefix.
-#[derive(Embed)]
-#[folder = "../../../branding/"]
-#[prefix = "branding/"]
-struct BrandingAssets;
-
 /// Shared state for axum handlers.
 pub struct AppState {
     /// Broadcast JSON-serialized ServerMsg strings to all WebSocket clients.
@@ -359,10 +352,7 @@ async fn static_handler(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
 
-    // Check dashboard assets first, then branding assets
-    let file = Assets::get(path).or_else(|| BrandingAssets::get(path));
-
-    if let Some(file) = file {
+    if let Some(file) = Assets::get(path) {
         let mime = mime_for_path(path);
         let cache = cache_control_for(path);
         (
@@ -767,10 +757,8 @@ fn host_only(host: &str) -> &str {
 /// Is this browser Origin allowed to use the API and WebSocket?
 ///
 /// Allowed: the host this request was sent to (the dashboard served by this
-/// device, over either scheme), the Tauri desktop/mobile app
-/// (tauri.localhost / tauri://localhost), and localhost (the documented
-/// `make wasm` browser dev loop). Everything else — including "null" — is
-/// rejected.
+/// device, over either scheme) and localhost (the documented `make wasm`
+/// browser dev loop). Everything else — including "null" — is rejected.
 fn origin_allowed(origin: &str, request_host: Option<&str>) -> bool {
     let authority = origin.split_once("://").map(|(_, a)| a).unwrap_or(origin);
     let ohost = host_only(authority);
@@ -782,9 +770,7 @@ fn origin_allowed(origin: &str, request_host: Option<&str>) -> bool {
             return true;
         }
     }
-    ohost.eq_ignore_ascii_case("tauri.localhost")
-        || ohost.eq_ignore_ascii_case("localhost")
-        || ohost == "127.0.0.1"
+    ohost.eq_ignore_ascii_case("localhost") || ohost == "127.0.0.1"
 }
 
 /// Reject browser requests from unknown origins. Requests without an Origin
@@ -807,8 +793,8 @@ async fn origin_gate(req: axum::extract::Request, next: axum::middleware::Next) 
     next.run(req).await
 }
 
-/// CORS restricted to the same allowlist as `origin_gate`, so the Tauri app
-/// and the localhost dev loop keep working while other pages get nothing.
+/// CORS restricted to the same allowlist as `origin_gate`, so the localhost
+/// dev loop keeps working while other pages get nothing.
 fn cors_layer() -> CorsLayer {
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(|origin, parts| {
@@ -858,12 +844,7 @@ mod tests {
     }
 
     #[test]
-    fn origin_allowed_app_and_dev_loop() {
-        assert!(origin_allowed(
-            "http://tauri.localhost",
-            Some("192.168.1.50")
-        ));
-        assert!(origin_allowed("tauri://localhost", Some("192.168.1.50")));
+    fn origin_allowed_dev_loop() {
         assert!(origin_allowed(
             "http://localhost:8765",
             Some("192.168.1.50")
@@ -882,6 +863,11 @@ mod tests {
         ));
         assert!(!origin_allowed("null", Some("192.168.1.50")));
         assert!(!origin_allowed("", Some("192.168.1.50")));
+        // App webview origins get no special treatment.
+        assert!(!origin_allowed(
+            "http://tauri.localhost",
+            Some("192.168.1.50")
+        ));
         // Attacker page named to look local must not match a real host
         assert!(!origin_allowed(
             "https://joyeuse.local.evil.example",
