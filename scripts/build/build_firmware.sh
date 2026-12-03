@@ -7,12 +7,12 @@ set -euo pipefail
 # Builds a custom firmware image from a stock 83_IMAGE by:
 #   1. Extracting the stock rootfs (SquashFS)
 #   2. Removing bloat and proprietary binaries
-#   3. Applying the rootfs overlay (Encore binary, scripts, web UI)
+#   3. Applying the rootfs overlay (Joyeuse binary, scripts, web UI)
 #   4. Building a new SquashFS and packaging into 83_IMAGE
 #
 # Prerequisites:
 #   - Stock 83_IMAGE in firmware/ (USB-boot files live in uboot/)
-#   - Encore binary built (run: make encore)
+#   - Joyeuse binary built (run: make joyeuse)
 #
 # Usage:
 #   ./scripts/build/build_firmware.sh [options]
@@ -42,7 +42,7 @@ done
 HYBRID="$WORK/hybrid_rootfs"
 OUTPUT_SQFS="$WORK/rootfs.squashfs"
 BUILD_DIR="$REPO_ROOT/build"
-ENCORE_BIN="$BUILD_DIR/encore"
+JOYEUSE_BIN="$BUILD_DIR/joyeuse"
 
 echo '============================================'
 echo '  Harman Kardon Invoke Community Firmware Builder'
@@ -50,7 +50,7 @@ echo '============================================'
 echo "  Repo:     $REPO_ROOT"
 echo "  Work:     $WORK"
 echo "  Stock:    $STOCK_IMG"
-echo "  Encore:   $ENCORE_BIN"
+echo "  Joyeuse:   $JOYEUSE_BIN"
 echo ''
 
 # ── Preflight checks ──
@@ -90,7 +90,7 @@ remove_bloat() {
     rm -rf "$HYBRID/usr/lib/perl"
 
     # Stock dnsmasq DNS cacher — listens on 127.0.0.1:53 with empty config,
-    # serves no purpose. Encore's AP dnsmasq on 192.168.43.1 is separate.
+    # serves no purpose. Joyeuse's AP dnsmasq on 192.168.43.1 is separate.
     rm -f "$HYBRID/etc/init.d/dnsmasq"
     rm -f "$HYBRID/etc/rc"*".d/"[SK]"20dnsmasq"
     rm -f "$HYBRID/etc/dnsmasq.conf" "$HYBRID/etc/dnsmasq-default.conf"
@@ -104,7 +104,7 @@ remove_harman_binaries() {
     echo ''
     echo '=== Removing Harman proprietary binaries ==='
 
-    # /usr/bin/ — Harman service binaries (ALL replaced by Encore)
+    # /usr/bin/ — Harman service binaries (ALL replaced by Joyeuse)
     for bin in dsp-client mcu-interface system-manager audio-ui cortana \
                cortana-harness spotify music-source-manager connection-manager \
                bluetooth factory-test engine client; do
@@ -126,7 +126,7 @@ remove_harman_binaries() {
     rm -f "$HYBRID/usr/lib/libboost_filesystem.so"*
     rm -f "$HYBRID/usr/lib/libboost_program_options.so"*
 
-    # Spotify embedded SDK (replaced by open-source librespot in Encore)
+    # Spotify embedded SDK (replaced by open-source librespot in Joyeuse)
     rm -f "$HYBRID/usr/lib/libspotify_embedded_shared.so"
 
     # Crash uploaders and factory scripts
@@ -170,31 +170,31 @@ apply_overlay() {
         done
     done
 
-    # Install Encore binary from build output
-    if [ -f "$ENCORE_BIN" ]; then
+    # Install Joyeuse binary from build output
+    if [ -f "$JOYEUSE_BIN" ]; then
         # Cheap ELF magic check: first 4 bytes must be 7f 45 4c 46
-        MAGIC=$(od -An -tx1 -N4 "$ENCORE_BIN" | tr -d ' \n')
-        [ "$MAGIC" != "7f454c46" ] && echo "ERROR: build/encore is not an ELF binary" >&2 && exit 1
-        cp "$ENCORE_BIN" "$HYBRID/usr/bin/encore"
-        chmod 755 "$HYBRID/usr/bin/encore"
-        echo "  Installed Encore binary from build/encore"
-    elif [ -f "$HYBRID/usr/bin/encore" ]; then
-        chmod 755 "$HYBRID/usr/bin/encore"
-        echo "  WARNING: Using Encore binary from rootfs overlay (build/encore not found)"
+        MAGIC=$(od -An -tx1 -N4 "$JOYEUSE_BIN" | tr -d ' \n')
+        [ "$MAGIC" != "7f454c46" ] && echo "ERROR: build/joyeuse is not an ELF binary" >&2 && exit 1
+        cp "$JOYEUSE_BIN" "$HYBRID/usr/bin/joyeuse"
+        chmod 755 "$HYBRID/usr/bin/joyeuse"
+        echo "  Installed Joyeuse binary from build/joyeuse"
+    elif [ -f "$HYBRID/usr/bin/joyeuse" ]; then
+        chmod 755 "$HYBRID/usr/bin/joyeuse"
+        echo "  WARNING: Using Joyeuse binary from rootfs overlay (build/joyeuse not found)"
     else
-        echo "ERROR: No Encore binary found at $ENCORE_BIN — run 'make encore' first" >&2
+        echo "ERROR: No Joyeuse binary found at $JOYEUSE_BIN — run 'make joyeuse' first" >&2
         exit 1
     fi
 
     # TLS fallback pair. Created in build/tls/ (git-ignored) the first time and
     # kept after that, so it can be replaced with your own. The firmware loads it
-    # from /usr/share/encore/tls only if it cannot make its own per-device
+    # from /usr/share/joyeuse/tls only if it cannot make its own per-device
     # certificate. See "TLS fallback pair" in docs/build-guide.md.
     TLS_SRC="${TLS_DIR:-$BUILD_DIR/tls}"
     bash "$REPO_ROOT/scripts/build/gen_tls_fallback.sh"
-    install -d -m 755 "$HYBRID/usr/share/encore/tls"
-    install -m 644 "$TLS_SRC/cert.pem" "$HYBRID/usr/share/encore/tls/cert.pem"
-    install -m 600 "$TLS_SRC/key.pem" "$HYBRID/usr/share/encore/tls/key.pem"
+    install -d -m 755 "$HYBRID/usr/share/joyeuse/tls"
+    install -m 644 "$TLS_SRC/cert.pem" "$HYBRID/usr/share/joyeuse/tls/cert.pem"
+    install -m 600 "$TLS_SRC/key.pem" "$HYBRID/usr/share/joyeuse/tls/key.pem"
     echo "  Installed TLS fallback pair from $TLS_SRC"
 
     # Root's SSH keys. Dropbear reads ~/.ssh/authorized_keys, and this Dropbear
@@ -204,8 +204,8 @@ apply_overlay() {
     # with the modes Dropbear insists on. A dot path is not matched by the
     # overlay's rootfs/* glob, hence the link is made here.
     rm -rf "$HYBRID/.ssh"
-    ln -s /lsync/encore/ssh "$HYBRID/.ssh"
-    echo "  Linked /.ssh to /lsync/encore/ssh"
+    ln -s /lsync/joyeuse/ssh "$HYBRID/.ssh"
+    echo "  Linked /.ssh to /lsync/joyeuse/ssh"
 
     # SSH host keys of the speaker's own. Stock init.rc starts Dropbear with
     # /etc/rsa_host_key, one key shared by every Invoke; start_dropbear.sh makes
@@ -241,10 +241,10 @@ install_soloist_root() {
     else
         echo "  Reusing $src (build_soloist_root.sh unchanged)"
     fi
-    mkdir -p "$HYBRID/usr/lib/encore"
-    rm -rf "$HYBRID/usr/lib/encore/soloist-root"
-    cp -a "$src" "$HYBRID/usr/lib/encore/soloist-root"
-    echo "  Installed /usr/lib/encore/soloist-root ($(du -sh "$src" | cut -f1))"
+    mkdir -p "$HYBRID/usr/lib/joyeuse"
+    rm -rf "$HYBRID/usr/lib/joyeuse/soloist-root"
+    cp -a "$src" "$HYBRID/usr/lib/joyeuse/soloist-root"
+    echo "  Installed /usr/lib/joyeuse/soloist-root ($(du -sh "$src" | cut -f1))"
 }
 
 # =================================================================
@@ -267,12 +267,12 @@ fix_ownership() {
     chown root:root "$HYBRID/etc/init.d/S00audiomute" "$HYBRID/etc/init.d/S01firewall" \
                     "$HYBRID/etc/init.d/S02bootlog" 2>/dev/null || true
     chown root:root "$HYBRID/sbin/auto_wifi_firewall.sh" "$HYBRID/sbin/start_ap.sh" \
-                    "$HYBRID/sbin/mount_partition.sh" "$HYBRID/sbin/encore_supervisor.sh" 2>/dev/null || true
+                    "$HYBRID/sbin/mount_partition.sh" "$HYBRID/sbin/joyeuse_supervisor.sh" 2>/dev/null || true
     chown root:root "$HYBRID/usr/bin/run-podium.sh" "$HYBRID/usr/bin/i2c_mute" 2>/dev/null || true
-    chown root:root "$HYBRID/usr/bin/encore" 2>/dev/null || true
+    chown root:root "$HYBRID/usr/bin/joyeuse" 2>/dev/null || true
     chown root:root "$HYBRID/sbin/usb_gadget.sh" "$HYBRID/sbin/usb_gadget_monitor.sh" 2>/dev/null || true
     chown -R root:root "$HYBRID/usr/lib/usbgadget" 2>/dev/null || true
-    chown -R root:root "$HYBRID/usr/share/encore" 2>/dev/null || true
+    chown -R root:root "$HYBRID/usr/share/joyeuse" 2>/dev/null || true
     chown root:root "$HYBRID/system/etc/wpa_supplicant.conf.in" 2>/dev/null || true
     echo '  Ownership fixed'
 }
@@ -348,7 +348,7 @@ echo "  Flash:   tftp2nand -d $IMGSIZE 0x7000000"
 echo ''
 echo "Web UI:    build/firmware/rootfs.squashfs ($SQFSSIZE bytes)"
 echo "  Upload via web dashboard Update tab, or:"
-echo "  scp build/firmware/rootfs.squashfs root@encore.local:/run/"
-echo "  ssh root@encore.local flash_image rootfs /run/rootfs.squashfs"
+echo "  scp build/firmware/rootfs.squashfs root@joyeuse.local:/run/"
+echo "  ssh root@joyeuse.local flash_image rootfs /run/rootfs.squashfs"
 echo ''
 echo 'ALL CHECKS PASSED'

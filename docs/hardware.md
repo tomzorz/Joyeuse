@@ -32,10 +32,10 @@ The 88DE3006 exposes the following buses. Marvell calls their I2C implementation
 | UART-1 | `/dev/ttyS1` | Not initialized | MMIO at 0xF7FCA000, `uart:unknown` — clock/pinmux not configured by kernel |
 | UART-2 | `/dev/ttyS2` | Not wired | No MMIO address |
 | UART-3 | `/dev/ttyS3` | Not wired | No MMIO address |
-| USB 2.0 OTG | `/dev/bus/usb` | Active | USB Mini-B port. Host mode is used for flashing (USB-boot) and ADB. Encore also brings up an RNDIS network gadget on this port via the Marvell `mv_udc` device controller (see [USB Network Gadget](#usb-network-gadget) below). UDC at 0xF7ED0100 (4 endpoints), PHY at 0xF7B74000 |
+| USB 2.0 OTG | `/dev/bus/usb` | Active | USB Mini-B port. Host mode is used for flashing (USB-boot) and ADB. Joyeuse also brings up an RNDIS network gadget on this port via the Marvell `mv_udc` device controller (see [USB Network Gadget](#usb-network-gadget) below). UDC at 0xF7ED0100 (4 endpoints), PHY at 0xF7B74000 |
 | SDIO | Internal | Active | Marvell 88W8887 WiFi+BT combo (in Libre Wireless LS9AD module) |
 | GPIO | sysfs | Partial | 4 banks of 32 (128 total), see GPIO section |
-| Watchdog | `/dev/watchdog` | Active | Hardware watchdog, Encore pets every 10s |
+| Watchdog | `/dev/watchdog` | Active | Hardware watchdog, Joyeuse pets every 10s |
 | GPU | — | Not used | Vivante GC600 at 0xF7BC0000 (IRQ 52), Galcore v5.0.11.17486. Stock ramdisk has full libGAL.so/libGLESv2.so/libEGL.so (unused on Invoke) |
 | HDMI 1.4 TX | — | Not wired | SoC has full HDMI+CEC; not routed on HK board |
 | SPDIF | — | Muxed | Shares I2S TXD pin; mutually exclusive with I2S |
@@ -66,7 +66,7 @@ TWSI) and are disabled — their clock is not enabled, which is the source of th
 | 15 | Input | DSP SPI flow control — DSP ready to receive |
 
 GPIO 3 is exported by the kernel. GPIOs 4, 12, 13, 15 are exported at runtime
-by Encore for DSP bidirectional SPI messaging.
+by Joyeuse for DSP bidirectional SPI messaging.
 
 ## Audio Path
 
@@ -96,7 +96,7 @@ SoC I2S → WM8904 → DSP → PCM5121 DAC (I2C 0x4C) → TPA3116 Amp → 3x Spe
 | `timer` | Timer/alarm sounds |
 
 The stock asound.conf defines softvol controls for each device, all routed
-through dmix to `hw:0,0`. Encore bypasses the stock ALSA config and writes
+through dmix to `hw:0,0`. Joyeuse bypasses the stock ALSA config and writes
 directly to the PCM device at 48kHz S32_LE with its own lock-free mixer.
 
 ### DSP (ADSP-21489 SHARC)
@@ -264,7 +264,7 @@ All stored at `/lib/firmware/mrvl/` on device.
 ### WiFi Driver Parameters
 
 Set at module load time via `insmod sd8xxx.ko param=value`. The boot script
-(`wpa_supplicant_setup.sh`, shipped in Encore's rootfs overlay and inherited from stock)
+(`wpa_supplicant_setup.sh`, shipped in Joyeuse's rootfs overlay and inherited from stock)
 loads with these parameters:
 
 ```
@@ -364,7 +364,7 @@ programmed). The boot script handles this:
 The 88W8887 has a single radio shared between STA and uAP modes. It **cannot
 operate STA and AP on different frequency bands simultaneously**. If STA connects
 on 5 GHz while AP runs on 2.4 GHz (or vice versa), the driver kills the AP after
-~35 seconds. Encore handles this by restarting the AP on the same band as the STA
+~35 seconds. Joyeuse handles this by restarting the AP on the same band as the STA
 connection after WiFi associates.
 
 ### Bluetooth
@@ -381,15 +381,15 @@ The BT radio is confirmed working: `insmod bt8xxx.ko drv_mode=1` creates
 `/sys/class/bluetooth/hci0`. The stock MAC is `00:00:00:00:00:00` and must be
 assigned (WiFi MAC +1).
 
-Encore uses raw kernel sockets (HCI management + L2CAP) to control Bluetooth
+Joyeuse uses raw kernel sockets (HCI management + L2CAP) to control Bluetooth
 directly. A2DP sink with aptX HD, aptX, and SBC codecs is fully functional.
 
 ## Watchdog
 
 Hardware watchdog at `/dev/watchdog` (DesignWare WDT at SoC address 0xF7FC2000).
 Opening the device starts the timer; writing any byte resets it (CRR write 0x76).
-If the process dies without closing the fd, the device reboots. Encore pets the
-watchdog every 10 seconds. Encore also sends MCU I2C command 0x24 every 30 seconds
+If the process dies without closing the fd, the device reboots. Joyeuse pets the
+watchdog every 10 seconds. Joyeuse also sends MCU I2C command 0x24 every 30 seconds
 (stock sent it every 5 seconds), but this is a confirmed NO-OP — the MCU firmware has
 a dispatcher that ignores command 0x24 entirely, and the MCU's own WDT_A is stopped at
 boot. The SoC hardware watchdog is the only system reset source; the MCU cannot reset
@@ -464,8 +464,8 @@ driver parameters, and firmware files.
 1. `mount_partition.sh` launches `wpa_supplicant_setup.sh`, `start_ap.sh`, and `auto_wifi_firewall.sh` in parallel
 2. `wpa_supplicant_setup.sh`: loads `mlan.ko` + `sd8xxx.ko`, waits for `wlan0`, sets MAC, configures RPS + HT capabilities, copies wpa_supplicant config, signals ready
 3. `start_ap.sh`: waits for `p2p0`, detects STA band, starts hostapd (falls back to uAP firmware mode if hostapd fails)
-4. `auto_wifi_firewall.sh`: configures wpa_supplicant networks from Encore config, applies firewall rules
-5. Encore starts after all three scripts and monitors the WiFi state machine
+4. `auto_wifi_firewall.sh`: configures wpa_supplicant networks from Joyeuse config, applies firewall rules
+5. Joyeuse starts after all three scripts and monitors the WiFi state machine
 
 ### wpa_supplicant
 
@@ -473,11 +473,11 @@ driver parameters, and firmware files.
 - Config: `/data/wifi/wpa_supplicant.conf` (copied from `/system/etc/wpa_supplicant.conf.in` at boot)
 - Template: `ctrl_interface=/data/wifi`, `update_config=1`, `country=US`
 - Control socket: `/data/wifi/wlan0` (wpa_cli connects here)
-- Networks are added dynamically via `wpa_cli` commands from Encore
+- Networks are added dynamically via `wpa_cli` commands from Joyeuse
 
 ### DHCP
 
-- Client: `dhcpcd` with `-B --noarp -h encore` (no ARP probe, hostname "encore")
+- Client: `dhcpcd` with `-B --noarp -h joyeuse` (no ARP probe, hostname "joyeuse")
 - Server (AP mode): `dnsmasq` or `dhcpd` — range 192.168.43.100-155, 12h lease
 - Config: `/etc/dhcpcd/dhcpcd.conf` — `noipv6rs`, requests only subnet/router/DNS
 

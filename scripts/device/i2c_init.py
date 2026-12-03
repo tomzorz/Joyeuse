@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Initialize AVIO I2C controller and test MCU communication.
 
-When Encore is disabled, the AVIO block I2C controller at 0xF7E81400
+When Joyeuse is disabled, the AVIO block I2C controller at 0xF7E81400
 is not initialized, causing all I2C devices (MCU 0x36, DAC 0x4C,
 IO Expander 0x20) to time out. This script writes the same SoC
-registers that Encore's DSP subsystem writes to enable the bus.
+registers that Joyeuse's DSP subsystem writes to enable the bus.
 
 I2C probes use fork+kill to avoid hanging the main process --
 DesignWare I2C reads to a dead controller block in kernel space
@@ -17,12 +17,12 @@ import mmap
 import time
 import fcntl
 
-# --- SoC register addresses (from Encore dsp.rs) ---
+# --- SoC register addresses (from Joyeuse dsp.rs) ---
 AVIO_CONFIG   = 0xF7E80400
 AVIO_SPI_MODE = 0xF7E80404
 AUDIO_CLK     = 0xF7EA8008
 
-# Values Encore writes
+# Values Joyeuse writes
 AVIO_CONFIG_VAL   = 0x00000A08
 AVIO_SPI_MODE_VAL = 0x00000F28
 AUDIO_CLK_VAL     = 0x0118D249

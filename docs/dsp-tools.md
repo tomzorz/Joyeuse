@@ -165,7 +165,7 @@ Supported instruction types:
 
 ### Uploading to the device
 
-Encore's DSP subsystem uploads firmware via SPI at boot. It searches these
+Joyeuse's DSP subsystem uploads firmware via SPI at boot. It searches these
 paths in order: `/usr/share/dsp/dsp-img.ldr`, `/media/usb/dsp-img.ldr`,
 `/data/test/dsp-img.ldr`.
 
@@ -182,7 +182,7 @@ cat my_firmware.ldr | ssh root@<DEVICE_IP> \
 ssh root@<DEVICE_IP> reboot
 ```
 
-To revert: delete `/data/test/dsp-img.ldr` and reboot — Encore falls back to
+To revert: delete `/data/test/dsp-img.ldr` and reboot — Joyeuse falls back to
 the stock firmware on the read-only rootfs.
 
 **Safety**: The DSP has no persistent storage. If your firmware doesn't work,

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
-SSH="$ENCORE_SSH"
+SSH="$JOYEUSE_SSH"
 
 # Upload a diagnostic script and run it
 $SSH 'cat > /tmp/diag.sh' << 'SCRIPT'

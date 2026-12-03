@@ -13,7 +13,7 @@ done
 if [ $TRIES -ge 60 ]; then echo "$(date) TIMEOUT waiting for wpa_supplicant" >> $LOG; exit 1; fi
 
 # wpa_supplicant manages its own saved networks (persisted via save_config).
-# WiFi credentials from config.toml are synced by Encore when it starts.
+# WiFi credentials from config.toml are synced by Joyeuse when it starts.
 # Wait for auto-connect from saved networks.
 sleep 10
 STATE=$(wpa_cli -i wlan0 status 2>/dev/null | grep wpa_state | cut -d= -f2)

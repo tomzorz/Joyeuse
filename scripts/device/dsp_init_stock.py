@@ -2,14 +2,14 @@
 """
 dsp_init_stock.py - Reproduces the EXACT stock dsp-client DSP initialization
 sequence with full logging. Acts as a proxy/diagnostic to identify differences
-between stock and Encore behavior.
+between stock and Joyeuse behavior.
 
 Run on device:
   /lsync/scripts/py dsp_init_stock.py           # full init + poll for BOOTUP
   /lsync/scripts/py dsp_init_stock.py --dump     # just dump register state
   /lsync/scripts/py dsp_init_stock.py --upload-only  # init without poll
 
-Requires: Encore DISABLED (touch /lsync/encore/disabled + reboot)
+Requires: Joyeuse DISABLED (touch /lsync/joyeuse/disabled + reboot)
 """
 
 import os, sys, struct, time, fcntl, mmap as _mmap, signal
@@ -383,7 +383,7 @@ def stock_upload_firmware(spi):
     print("\n  --- AVIO config for upload ---")
 
     # Stock: FUN_0008df90(1) — set bit 27 AND bit 24 of 0xF7EA8008
-    # This is the CRITICAL difference from Encore which only sets bit 24
+    # This is the CRITICAL difference from Joyeuse which only sets bit 24
     devmem_rmw(AUDIO_CLK, set_bits=(1 << 27) | (1 << 24),
                label="UPLOAD clock: bits 24+27")
 

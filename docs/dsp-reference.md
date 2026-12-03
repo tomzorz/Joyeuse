@@ -54,8 +54,8 @@ and external references.
 
 ## What the DSP Firmware Does
 
-Encore uploads the same `dsp-img.ldr` firmware blob the stock system used (160,484 bytes),
-so this section describes what the DSP is doing on a running Encore device. Everything
+Joyeuse uploads the same `dsp-img.ldr` firmware blob the stock system used (160,484 bytes),
+so this section describes what the DSP is doing on a running Joyeuse device. Everything
 below happens entirely on the SHARC at 450 MHz, with zero ARM CPU involvement:
 
 1. **7-microphone beamforming** — receives TDM audio from all 7 MEMS mics via
@@ -111,11 +111,11 @@ communication works.
 | 4 | Output | HIGH idle | CS/flow control — toggle LOW→HIGH before reading |
 | 5 | Output | (upload only) | Temporarily exported during firmware upload CS |
 | 12 | Input | HIGH = data | DSP has data to send |
-| 13 | Input | (vendor: HIGH = ready) | Stock pin direction is input; the vendor "ARM ready" output use below is not used by Encore (it pegged the CPU) |
+| 13 | Input | (vendor: HIGH = ready) | Stock pin direction is input; the vendor "ARM ready" output use below is not used by Joyeuse (it pegged the CPU) |
 | 15 | Input | **LOW = ready** | DSP ready to receive (**active-low**) |
 
 The send/receive steps below describe the vendor `dsp-client` GPIO handshake,
-which drives GPIO 13 as an "ARM ready" output. Encore's active DSP path does not
+which drives GPIO 13 as an "ARM ready" output. Joyeuse's active DSP path does not
 use this handshake: it keeps the stock pin directions (GPIO 13 as an input) and
 uses timing-based flow control, because configuring GPIO 13 as an output pegs the
 CPU. The steps are kept as a reference to the vendor protocol.
@@ -139,7 +139,7 @@ CPU. The steps are kept as a reference to the vendor protocol.
 6. Brief delay (~1μs)
 7. Set GPIO 13 LOW (ARM done)
 
-**Poll interval**: 200ms between event checks. Encore uses the same interval the stock
+**Poll interval**: 200ms between event checks. Joyeuse uses the same interval the stock
 client did.
 
 **Message retry protocol**: 3 retries per message, 3 DSP response waits,
@@ -258,12 +258,12 @@ Data:     [page_hi, page_lo, ...memory_data...]
 | Time per page | ~50-100 ms (SPI transfer + DSP processing) |
 | Full dump time | ~30-60 seconds |
 
-The stock `dsp-client` saves dumps to `/tmp/dsp_memory.dump`. Encore exposes
+The stock `dsp-client` saves dumps to `/tmp/dsp_memory.dump`. Joyeuse exposes
 memory dumps via WebSocket: send `ClientMsg::DspMemoryDump { start_page, num_pages }`.
 
 A standalone dump script is also available at `scripts/dsp/dsp_dump_memory.py` — it
 opens `/dev/spidev0.0` directly and dumps all 320 pages to `/lsync/dsp_dump.bin`.
-Safe to run alongside Encore (no SPI contention as long as you don't trigger DSP
+Safe to run alongside Joyeuse (no SPI contention as long as you don't trigger DSP
 commands from the web UI during the dump).
 
 ### Live SRAM Dump Results (2026-02-19)
@@ -385,7 +385,7 @@ immutable) handles SPI slave boot automatically.
    - `0xF7EA8008 = 0x0118D249` (audio clock — enables DSP clocking)
    - `0xF7E80404 = 0x00000F28` (AVIO pin mux — SPI upload mode)
    - `0xF7E80400 = 0x00000A08` (AVIO config — pin muxing)
-   - (Stock `dsp-client` exported GPIO 5 as upload CS; Encore uses the kernel SPI driver's built-in CS)
+   - (Stock `dsp-client` exported GPIO 5 as upload CS; Joyeuse uses the kernel SPI driver's built-in CS)
 3. **Bit-reverse** each firmware byte (MSB↔LSB swap via lookup table)
 4. **Upload** over SPI at 1 MHz in 4-byte chunks
 5. **Pause** 10ms every 1536 bytes (block boundary)
@@ -681,7 +681,7 @@ A minimal "hello world" DSP firmware must:
    registers)
 2. **Configure SPORT output** for I2S to the WM8904 codec on the SoC
 3. **Configure SPI slave** for command/event protocol with ARM
-4. **Implement the SPI message protocol** (or a subset) so Encore can communicate
+4. **Implement the SPI message protocol** (or a subset) so Joyeuse can communicate
 
 Advanced features to add incrementally:
 - Delay-and-sum beamforming (well-documented algorithm, hardware FFT helps)
@@ -851,7 +851,7 @@ The application firmware follows a classic DSP interrupt-driven pattern:
 1. Write firmware in C using CCES on Windows/Linux
 2. Compile to ELF, convert to `.ldr` with `elfloader.exe`
 3. Copy `.ldr` to device (SSH, web UI upload, or USB)
-4. Encore uploads it at boot (or hot-reload via web API — reset + re-upload takes ~2s)
+4. Joyeuse uploads it at boot (or hot-reload via web API — reset + re-upload takes ~2s)
 5. If it doesn't work → reboot → stock firmware loads automatically
 6. Iterate
 
@@ -878,7 +878,7 @@ The SRAM dump and firmware disassembly confirmed that:
 
 ## Firmware Search Paths
 
-Encore (like the stock client before it) checks these locations in order when uploading
+Joyeuse (like the stock client before it) checks these locations in order when uploading
 DSP firmware, which is what makes custom-firmware testing safe and reversible:
 
 1. `/media/usb/dsp-img.ldr` (USB override)
@@ -890,8 +890,8 @@ DSP firmware, which is what makes custom-firmware testing safe and reversible:
 For the record: the stock system split DSP work across two binaries talking over a WAMP
 RPC bus (`autobahn-cpp`). `dsp-client` owned the SPI link (commands, events, firmware
 upload, a 500-entry outgoing message queue) and `mcu-interface` owned DSP power via the
-IO Expander. Encore replaces all of that with direct SPI and I2C access in
-`encore/crates/encore-firmware/src/mcu/dsp.rs` and `io_expander.rs`. The full
+IO Expander. Joyeuse replaces all of that with direct SPI and I2C access in
+`joyeuse/crates/joyeuse-firmware/src/mcu/dsp.rs` and `io_expander.rs`. The full
 decompilation notes, including per-function addresses, can be regenerated with Ghidra
 from a stock rootfs if you ever need them.
 
@@ -934,7 +934,7 @@ stock `mcu-interface` binary does read-modify-write on both registers.
 
 The ordering below matters: muting before power-up prevents speaker pops, and the DSP
 must be powered and reset-released before firmware upload can start. The sequence was
-recovered from the stock `mcu-interface` decompilation, and Encore's boot follows the
+recovered from the stock `mcu-interface` decompilation, and Joyeuse's boot follows the
 same order:
 
 ```
@@ -967,7 +967,7 @@ There is **no kernel-level DSP driver** — all DSP communication is userspace.
 
 ```
 ┌──────────────────────────────────────┐
-│  Userspace (dsp-client / Encore)     │
+│  Userspace (dsp-client / Joyeuse)    │
 │  - Opens /dev/spidev0.0             │
 │  - GPIO polling (4, 5, 12, 13, 15)  │
 │  - SPI ioctl configuration          │
@@ -1029,11 +1029,11 @@ spi1: spi@F7E81C00 {
 This is a **separate chip** from the ADSP-21489 on the amplifier board. The ZSP
 appears unused in the Invoke — all audio processing goes to the external SHARC.
 
-## Encore Implementation
+## Joyeuse Implementation
 
 ### Current Status
 
-Encore's DSP driver reproduces the stock `dsp-client` initialization sequence. AVIO
+Joyeuse's DSP driver reproduces the stock `dsp-client` initialization sequence. AVIO
 registers are configured with read-modify-write (writing fixed constants destroys the
 kernel's I2S routing), GPIO 5 is set up via AVIO and exported only for the upload
 chip-select, and GPIOs 4 (output) and 12/13/15 (inputs) are exported for runtime flow
@@ -1048,7 +1048,7 @@ What works:
 - Unsolicited event reception by polling, opt-in (below). The boot sequence does not wait
   for `DSP_BOOTUP`; it unmutes after a fixed 2 s delay
 
-Event polling is off unless a `dsp_gate` wake word is configured (see `[wakeword]` in the [configuration reference](config-reference.md)) or `ENCORE_DSP_EVENTS=1` is set, because it exports the flow-control GPIOs and changes the SPI handshake. When it is on, the audio subsystem polls every 200 ms, as the stock client did, reads at most 4 events per poll (and stops polling if GPIO 12 stays high for 5 s), and forwards `TRIGGER_FOUND` to the wake word arbiter. A trigger never counts on its own: the stock speaker re-checked every one on the ARM with Microsoft's keyword spotter, so a `dsp_gate` word needs an openWakeWord model hit on the beamformed stream within the gate window as well.
+Event polling is off unless a `dsp_gate` wake word is configured (see `[wakeword]` in the [configuration reference](config-reference.md)) or `JOYEUSE_DSP_EVENTS=1` is set, because it exports the flow-control GPIOs and changes the SPI handshake. When it is on, the audio subsystem polls every 200 ms, as the stock client did, reads at most 4 events per poll (and stops polling if GPIO 12 stays high for 5 s), and forwards `TRIGGER_FOUND` to the wake word arbiter. A trigger never counts on its own: the stock speaker re-checked every one on the ARM with Microsoft's keyword spotter, so a `dsp_gate` word needs an openWakeWord model hit on the beamformed stream within the gate window as well.
 
 Checked on an Invoke (2026-11-30): with the flow-control GPIOs exported, GPIO 13 ("ARM ready") rests low between messages instead of floating high as an input, and every write must go through the handshake that raises it. A fire-and-forget write without it (the DSP volume set right after boot) took the whole speaker down within a second, and the watchdog reset it; a shell test driving GPIO 13 low and then sending one volume write reproduced that, while GPIO 13 low on its own did nothing. With the handshake on every write, polling runs stably, but the DSP raises no events at all, `TRIGGER_FOUND` included, so its detector is likely disarmed until something sends it a listening state (`0x0B`, states unknown).
 
@@ -1056,9 +1056,9 @@ Checked on an Invoke (2026-11-30): with the flow-control GPIOs exported, GPIO 13
 
 | File | Purpose |
 |------|---------|
-| `encore/crates/encore-firmware/src/mcu/dsp.rs` | DSP driver: firmware upload, commands, memory dump (bounded SPI, no GPIO) |
-| `encore/crates/encore-firmware/src/mcu/io_expander.rs` | IO Expander: amp/DAC mute, DSP reset |
-| `encore/crates/encore-firmware/src/audio/subsystem.rs` | Audio subsystem: DSP init, volume/mute routing |
+| `joyeuse/crates/joyeuse-firmware/src/mcu/dsp.rs` | DSP driver: firmware upload, commands, memory dump (bounded SPI, no GPIO) |
+| `joyeuse/crates/joyeuse-firmware/src/mcu/io_expander.rs` | IO Expander: amp/DAC mute, DSP reset |
+| `joyeuse/crates/joyeuse-firmware/src/audio/subsystem.rs` | Audio subsystem: DSP init, volume/mute routing |
 | `scripts/dsp/dsp_dump_memory.py` | Standalone Python script for full 320-page SRAM dump |
 
 ### Key Types
@@ -1102,7 +1102,7 @@ All protocol details were reverse-engineered from:
 - `vendor/ghidra_output/mcu-interface.c` — Ghidra decompilation of MCU interface
 - `vendor/firmware/squashfs-root/usr/share/dsp/dsp-img.ldr` — firmware binary (160,484 bytes)
 - `vendor/dsp_dump.bin` — Live SRAM dump from running device (655,360 bytes, 2026-02-19)
-- Python fallback driver removed — Encore handles all DSP I/O natively
+- Python fallback driver removed — Joyeuse handles all DSP I/O natively
 - ADSP-21160 Instruction Set Reference, Rev 2.1 (Analog Devices, available from analog.com) — basis for the disassembler's instruction decoding
 
 ### Disassembly Output

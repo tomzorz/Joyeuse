@@ -4,10 +4,10 @@
 # Soloist (Spotify's headless Connect client, linux/arm build) needs glibc 2.38
 # and plays through PulseAudio; the speaker has glibc 2.23 and no PulseAudio.
 # This builds a minimal Debian Trixie armhf tree with what it needs, which the
-# firmware runs it in as a chroot at /usr/lib/encore/soloist-root:
+# firmware runs it in as a chroot at /usr/lib/joyeuse/soloist-root:
 #
 #   glibc, libatomic   Soloist's own NEEDED libraries
-#   PulseAudio         a null sink Encore reads from (parec), Soloist's output
+#   PulseAudio         a null sink Joyeuse reads from (parec), Soloist's output
 #   curl               downloads Soloist from Spotify's CDN on the speaker
 #   CA certificates    for both
 #
@@ -43,16 +43,16 @@ echo "  Extracted: $(du -sh . | cut -f1)"
 
 # Which package versions went in: the source of each is in Debian's archive
 # under that version (see LEGAL.md).
-mkdir -p usr/share/encore
-ls var/cache/apt/archives | sed -n 's/\.deb$//p' | sort > usr/share/encore/soloist-root.packages
+mkdir -p usr/share/joyeuse
+ls var/cache/apt/archives | sed -n 's/\.deb$//p' | sort > usr/share/joyeuse/soloist-root.packages
 rm -rf var/cache/apt
-echo "  Packages: $(wc -l < usr/share/encore/soloist-root.packages)"
+echo "  Packages: $(wc -l < usr/share/joyeuse/soloist-root.packages)"
 
 # Trixie's pulseaudio hard-depends on libasound2-plugins, which pulls in
 # libavcodec and its codec tree (about 120 MB) that nothing here loads. Keep
 # only the shared libraries reachable through NEEDED from what runs: Soloist's
 # needs (glibc, libatomic, and libpulse, which it dlopens), the PulseAudio
-# daemon and the two modules Encore loads, pacat (parec) and pactl, and curl.
+# daemon and the two modules Joyeuse loads, pacat (parec) and pactl, and curl.
 L=usr/lib/arm-linux-gnueabihf
 P=$(ls -d usr/lib/pulse-*)
 queue="$L/libc.so.6 $L/libm.so.6 $L/libpthread.so.0 $L/libdl.so.2 $L/librt.so.1
@@ -95,7 +95,7 @@ rm -rf "$L"/gstreamer-1.0 "$L"/alsa-lib "$L"/gio "$L"/gdk-pixbuf-2.0 \
 for d in lib bin sbin; do [ -e "$d" ] || ln -s "usr/$d" "$d"; done
 
 # Mount points the firmware fills at runtime: the kernel filesystems, tmpfs
-# for PulseAudio's socket and for Soloist's cache, and /lsync/encore/soloist
+# for PulseAudio's socket and for Soloist's cache, and /lsync/joyeuse/soloist
 # (data dir and downloaded binary) on /var/lib/soloist.
 mkdir -p proc dev sys tmp var/lib/soloist var/cache/soloist
 
@@ -111,8 +111,8 @@ printf 'passwd: files\ngroup: files\nhosts: files dns\n' > etc/nsswitch.conf
 
 # PulseAudio's whole configuration: the socket Soloist, parec and pactl use,
 # and one null sink in the mixer's own format (S32_LE, 48 kHz, stereo), so
-# PulseAudio resamples Soloist's 44.1 kHz and parec hands Encore what it plays.
-cat > etc/pulse/encore.pa <<'EOF'
+# PulseAudio resamples Soloist's 44.1 kHz and parec hands Joyeuse what it plays.
+cat > etc/pulse/joyeuse.pa <<'EOF'
 load-module module-native-protocol-unix auth-anonymous=1 socket=/tmp/pulse/native
 load-module module-null-sink sink_name=soloist format=s32le rate=48000 channels=2 sink_properties=device.description=Soloist
 set-default-sink soloist

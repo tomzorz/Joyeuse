@@ -269,7 +269,7 @@ an MCU I2C command.
 ### Volume Command (0x03) Details
 
 - Byte 1: volume level 0-100 (stock range: 8-78)
-- Bytes 2-3: Encore uses a sequence toggle alternating between `AB B6` and `AC BE`; stock ARM code does not explicitly set these bytes (undefined stack contents)
+- Bytes 2-3: Joyeuse uses a sequence toggle alternating between `AB B6` and `AC BE`; stock ARM code does not explicitly set these bytes (undefined stack contents)
 - Stock uses 2 volume units per detent click; events debounced at 800ms
 - Volume arc uses LEDs in non-sequential order: `{8, 7, 6, 9, 10, 11, 12, 5}`
   (8 LEDs total, starting from LED 8 bottom-left, wrapping counter-clockwise)
@@ -279,7 +279,7 @@ an MCU I2C command.
 
 All events are 6 bytes. Button/touch events use byte 0 = 0x04, byte 1 = event code:
 
-| Byte 0 | Byte 1 | Event | Encore `McuEvent` |
+| Byte 0 | Byte 1 | Event | Joyeuse `McuEvent` |
 |--------|--------|-------|-----------------|
 | 0x04 | 0x00 | Touch short press | `TouchShortPress` |
 | 0x04 | 0x01 | Touch long press | `TouchLongPress` |
@@ -306,7 +306,7 @@ The stock `mcu post init timer` does only:
 3. Send device color (`25 00 00 00 00 00`)
 4. Send status query (`26 00 00 00 00 00`), read response
 
-#### Encore Init (enhanced sequence)
+#### Joyeuse Init (enhanced sequence)
 
 Required before LED frames work. Must be performed in this exact order:
 
@@ -318,7 +318,7 @@ Required before LED frames work. Must be performed in this exact order:
 6. Send device color (`25 00 00 00 00 00`), wait 50ms
 7. Send status query (`26 00 00 00 00 00`), wait 50ms, read response
 
-Note: Steps 1, 4, and 5 are Encore additions not present in the stock init.
+Note: Steps 1, 4, and 5 are Joyeuse additions not present in the stock init.
 
 ## LED Ring
 
@@ -349,7 +349,7 @@ LED 12:    Center/Status LED (separate from ring)
 
 ### LED Write Protocol
 
-All LED writes use the `0x0E` prefix protocol. Encore uses the same scheme the stock
+All LED writes use the `0x0E` prefix protocol. Joyeuse uses the same scheme the stock
 firmware did; raw 39-byte frames are never sent (see the collision problem below for why):
 
 ```
@@ -398,7 +398,7 @@ stock rootfs). They are useful as worked examples if you are building custom ani
 | Internal | MCU handles LED display autonomously (volume arc, idle animations) | Default at boot, or cmd `05 21` |
 | External | MCU accepts raw LED frames from ARM | Send `0x0E 0x01` prefix, or cmd `05 20` |
 
-Encore uses external mode exclusively after the init sequence.
+Joyeuse uses external mode exclusively after the init sequence.
 
 ## MCU Firmware Update
 
@@ -425,8 +425,8 @@ once without via `sendfirmwaredata`).
 
 For reference only: the stock `audio-ui` binary mapped buttons to actions through a
 per-state table (17 system states covering voice, music, calls, alerts, and setup), each
-state pairing button actions with one of the animation files below. Encore does not use
-this state machine; its mapping is the [Encore Button Mapping](#encore-button-mapping)
+state pairing button actions with one of the animation files below. Joyeuse does not use
+this state machine; its mapping is the [Joyeuse Button Mapping](#joyeuse-button-mapping)
 table above. The full stock table can be recovered from an `audio-ui` decompilation if
 anyone wants to recreate the original behavior.
 
@@ -457,15 +457,15 @@ anyone wants to recreate the original behavior.
 | L_404_o_oobesuccess | 97 | 3.2s | — | Setup complete |
 | test_pattern | 69 | 2.3s | — | Test pattern |
 
-## Encore Implementation
+## Joyeuse Implementation
 
 | File | Purpose |
 |------|---------|
-| `encore/crates/encore-firmware/src/mcu/mod.rs` | MCU driver: init, volume, LED frames, events |
-| `encore/crates/encore-firmware/src/mcu/i2c.rs` | Low-level I2C bus access (retry, backoff) |
-| `encore/crates/encore-firmware/src/led.rs` | LED ring subsystem: animations, volume arc, button routing |
+| `joyeuse/crates/joyeuse-firmware/src/mcu/mod.rs` | MCU driver: init, volume, LED frames, events |
+| `joyeuse/crates/joyeuse-firmware/src/mcu/i2c.rs` | Low-level I2C bus access (retry, backoff) |
+| `joyeuse/crates/joyeuse-firmware/src/led.rs` | LED ring subsystem: animations, volume arc, button routing |
 
-### Encore Button Mapping
+### Joyeuse Button Mapping
 
 | MCU Event | Action |
 |-----------|--------|

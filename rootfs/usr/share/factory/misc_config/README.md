@@ -10,13 +10,13 @@ and related radio parameters.
 
 These files are verbatim copies from the Marvell WLAN SDK, originally
 distributed by Harman Kardon as part of the stock Invoke firmware on a
-separate NAND partition (not within the `83_IMAGE` rootfs that Encore's
+separate NAND partition (not within the `83_IMAGE` rootfs that Joyeuse's
 build extracts). The stock firmware's `mount_partition.sh` expected them
-at `/usr/share/factory/misc_config/` at runtime; Encore's boot scripts
+at `/usr/share/factory/misc_config/` at runtime; Joyeuse's boot scripts
 preserve that layout and copy them into `/lsync/misc/config/` for runtime
 use by `uaputl.exe` and the Marvell driver.
 
-The files themselves are unmodified. No Encore code has been added to or
+The files themselves are unmodified. No Joyeuse code has been added to or
 derived from them. They are functional configuration data (parameter =
 value tables) needed for hardware operation, widely redistributed across
 every device shipping Marvell 88W8xxx silicon and across community

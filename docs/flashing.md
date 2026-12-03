@@ -1,7 +1,7 @@
 # Flashing Guide
 
-How to put Encore on your Harman Kardon Invoke for the first time. The first flash uses a
-USB cable and the speaker's built-in USB boot mode. You only do this once: after Encore is
+How to put Joyeuse on your Harman Kardon Invoke for the first time. The first flash uses a
+USB cable and the speaker's built-in USB boot mode. You only do this once: after Joyeuse is
 running, every later update happens over WiFi from the web dashboard.
 
 Nothing in this process touches the speaker's bootloader or kernel. If a flash goes wrong,
@@ -95,23 +95,27 @@ the rest of its contents too.
 
 4. The second command prints "writing to NAND" and takes a few minutes. Do not unplug
    anything while it runs.
-5. `reset` reboots the speaker into Encore. From here, follow the First Boot steps in the
+5. `reset` reboots the speaker into Joyeuse. From here, follow the First Boot steps in the
    [README](../README.md): connect to the `Invoke-XXXX` WiFi network and the setup wizard
    takes over.
 
 ## What Survives a Flash
 
 This method rewrites only the rootfs partition. The writable settings partition (`/lsync`)
-is untouched, so WiFi credentials, Encore settings, and logs survive. For a completely
+is untouched, so WiFi credentials, Joyeuse settings, and logs survive. For a completely
 fresh start, see [Factory Reset](troubleshooting.md#factory-reset).
+
+### Coming from Encore
+
+Joyeuse is a fork of [Encore](https://github.com/ScottNorton/Encore), which kept its data in `/lsync/encore`. A Joyeuse rootfs moves that folder to `/lsync/joyeuse` at its first boot and leaves `/lsync/encore` as a link to it, so settings, WiFi credentials, Bluetooth pairings, SSH keys, the TLS certificate and the Spotify login carry over. A Joyeuse binary uploaded to a speaker still on Encore's rootfs makes the same move when it starts, stages its own updates under the name Encore's boot script promotes, and finds Soloist and the fallback certificate under Encore's paths; flash a full Joyeuse image when you can. Home Assistant shows the speaker's entities as new ones (the IDs are `joyeuse_*` now), the speaker advertises `_joyeuse._tcp` instead of `_encore._tcp`, and Joyeuse speakers do not group with Encore speakers.
 
 ## OTA Updates (after the first flash)
 
-Once Encore is running you should not need the cable again.
+Once Joyeuse is running you should not need the cable again.
 
 **Via the web dashboard:** open the Update tab and upload either
-`build/firmware/rootfs.squashfs` (full system update) or just the Encore binary
-(`build/encore`, quicker). The speaker flashes itself and reboots.
+`build/firmware/rootfs.squashfs` (full system update) or just the Joyeuse binary
+(`build/joyeuse`, quicker). The speaker flashes itself and reboots.
 
 **Via SSH:**
 
@@ -142,7 +146,7 @@ rootfs flash returns the device to its factory state.
 
 - The bootloader and kernel live in separate NAND partitions that this process never
   writes, so USB boot mode always remains available. Re-enter it and flash again.
-- If the device doesn't boot after flashing Encore, flash the stock image instead and
+- If the device doesn't boot after flashing Joyeuse, flash the stock image instead and
   start over.
 - If the terminal never reaches the `>>` prompt, check the driver installation (Step 2)
   and try a different USB port or cable.

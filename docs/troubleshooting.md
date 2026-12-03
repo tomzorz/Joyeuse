@@ -50,14 +50,14 @@ Replace `<size>` with the exact byte count shown at the end of `make firmware` o
 
 ### No audio output
 
-1. Check amp mute state: The IO Expander at I2C 0x20 controls muting. Encore unmutes on startup.
-2. Verify DSP firmware loaded: Check `/lsync/encore/encore.log` for DSP upload messages
+1. Check amp mute state: The IO Expander at I2C 0x20 controls muting. Joyeuse unmutes on startup.
+2. Verify DSP firmware loaded: Check `/lsync/joyeuse/joyeuse.log` for DSP upload messages
 3. Check ALSA: `aplay -l` should show the sound card; `amixer` shows volume controls
 
 ### WiFi won't connect
 
 1. Check logs: `cat /tmp/auto_wifi_firewall.log`
-2. Check Encore log: `cat /lsync/encore/encore.log | grep -i network`
+2. Check Joyeuse log: `cat /lsync/joyeuse/joyeuse.log | grep -i network`
 3. Manual connect via wpa_cli:
    ```bash
    wpa_cli -i wlan0 status
@@ -84,7 +84,7 @@ The Invoke uses a Marvell 88W8887 single-radio combo chip. Common issues:
    ```
    If this fixes the drops, the issue is power management. These settings reset on reboot.
 
-3. **AP band conflict**: The Invoke cannot operate its internal AP and STA (WiFi client) on different frequency bands. If your router is on 5 GHz and the AP is on 2.4 GHz, the driver kills the AP after ~35 seconds. Encore handles this by restarting the AP on the same band as the STA connection.
+3. **AP band conflict**: The Invoke cannot operate its internal AP and STA (WiFi client) on different frequency bands. If your router is on 5 GHz and the AP is on 2.4 GHz, the driver kills the AP after ~35 seconds. Joyeuse handles this by restarting the AP on the same band as the STA connection.
 
 4. **5 GHz DFS channels**: Some 5 GHz channels require Dynamic Frequency Selection (DFS) radar avoidance. The Invoke may have issues with DFS channels. Try switching your router to a non-DFS channel (36, 40, 44, 48, 149, 153, 157, 161, 165).
 
@@ -97,7 +97,7 @@ The Invoke uses a Marvell 88W8887 single-radio combo chip. Common issues:
 
 ### DNS not resolving after WiFi reconnect
 
-Encore manages `/etc/resolv.conf` automatically — it writes the gateway IP from `/proc/net/route` plus Google DNS (8.8.8.8, 8.8.4.4) after every DHCP lease. Verify:
+Joyeuse manages `/etc/resolv.conf` automatically — it writes the gateway IP from `/proc/net/route` plus Google DNS (8.8.8.8, 8.8.4.4) after every DHCP lease. Verify:
 ```bash
 cat /etc/resolv.conf              # should list your gateway + 8.8.8.8
 cat /proc/net/route               # check default gateway exists
@@ -107,7 +107,7 @@ ping -c1 google.com               # DNS resolution test
 
 ### DHCP fails or takes too long
 
-Encore uses `dhcpcd` with a 15-second timeout and one automatic retry:
+Joyeuse uses `dhcpcd` with a 15-second timeout and one automatic retry:
 ```bash
 # Manual test:
 dhcpcd wlan0 --noarp --timeout 15
@@ -144,29 +144,29 @@ cat /sys/class/net/wlan0/queues/rx-0/rps_cpus    # should be "3" (both cores)
 wpa_cli -i wlan0 scan && sleep 3 && wpa_cli -i wlan0 scan_results
 ```
 
-> **Do not `kill` the Encore process.** A dirty kill leaves WiFi, the DSP, Bluetooth, and
+> **Do not `kill` the Joyeuse process.** A dirty kill leaves WiFi, the DSP, Bluetooth, and
 > the watchdog in undefined states and can require a USB reflash to recover. To restart,
 > reboot the device (dashboard gear menu or `reboot` over SSH), or restart an individual
 > subsystem from the dashboard's Health panel.
 
 ### LED ring not responding
 
-1. Check Encore log for MCU I2C errors: `grep -i mcu /lsync/encore/encore.log`
+1. Check Joyeuse log for MCU I2C errors: `grep -i mcu /lsync/joyeuse/joyeuse.log`
 2. The MCU communicates over I2C at address 0x36
 3. Reboot the device (dashboard gear menu, or `reboot` over SSH)
 
 ### Spotify Connect not appearing
 
-1. Check Encore log: `grep -i spotify /lsync/encore/encore.log`
+1. Check Joyeuse log: `grep -i spotify /lsync/joyeuse/joyeuse.log`
 2. Verify WiFi is connected (Spotify needs network access for mDNS discovery)
 3. Check config: Spotify must be enabled in the web dashboard settings
 4. Restart the Spotify subsystem from the dashboard, or reboot the device
 
 ### Web dashboard not loading
 
-1. Check Encore log: `cat /lsync/encore/encore.log`
-2. The web server starts with Encore — if Encore is running, the dashboard should be available
-3. Try the AP: connect to `Invoke-XXXX` WiFi and access `https://encore.local` or `http://192.168.43.1`
+1. Check Joyeuse log: `cat /lsync/joyeuse/joyeuse.log`
+2. The web server starts with Joyeuse — if Joyeuse is running, the dashboard should be available
+3. Try the AP: connect to `Invoke-XXXX` WiFi and access `https://joyeuse.local` or `http://192.168.43.1`
 
 ### Can't SSH into device
 
@@ -175,11 +175,11 @@ wpa_cli -i wlan0 scan && sleep 3 && wpa_cli -i wlan0 scan_results
   `-o HostKeyAlgorithms=+ssh-rsa` there. An RSA client key needs
   `-o PubkeyAcceptedKeyTypes=+ssh-rsa` on any firmware (the device has an old Dropbear):
   ```bash
-  ssh -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedKeyTypes=+ssh-rsa root@encore.local
+  ssh -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedKeyTypes=+ssh-rsa root@joyeuse.local
   ```
 - "Remote host identification has changed" after updating from such firmware is expected
   once: the speaker replaced the shared stock host key with keys of its own. Remove the old
-  entry (`ssh-keygen -R encore.local`) and connect again.
+  entry (`ssh-keygen -R joyeuse.local`) and connect again.
 - If IP changed (DHCP), check your router's client list or connect via the AP
 - **If WiFi and the AP are both unavailable**, reach the device over USB instead. Plug
   a USB cable from the speaker into your computer and SSH to `root@10.55.55.1`. See
@@ -193,14 +193,14 @@ wpa_cli -i wlan0 scan && sleep 3 && wpa_cli -i wlan0 scan_results
 
 ## HTTPS / TLS Setup
 
-Encore generates a self-signed Certificate Authority (CA) on first boot. All TLS material is stored at `/lsync/encore/tls/`.
+Joyeuse generates a self-signed Certificate Authority (CA) on first boot. All TLS material is stored at `/lsync/joyeuse/tls/`.
 
 **How it works:**
 
 - HTTPS is served on port 443 automatically with no configuration required.
 - The CA is valid for 10 years. The server certificate is valid for 825 days and regenerates automatically when the device's IP address or hostname changes, or when its dates stop being right (see Certificate dates below).
 - Because the CA is self-signed, browsers will show a certificate warning by default.
-- If the speaker cannot make its own certificate (for example `/lsync` is not writable), it falls back to the spare pair installed at `/usr/share/encore/tls/`, and if that is missing or does not match it makes a throwaway certificate in memory. The log line starting with `TLS:` says which one was used. See [TLS fallback pair](build-guide.md#tls-fallback-pair) for what the spare pair is and where it comes from.
+- If the speaker cannot make its own certificate (for example `/lsync` is not writable), it falls back to the spare pair installed at `/usr/share/joyeuse/tls/`, and if that is missing or does not match it makes a throwaway certificate in memory. The log line starting with `TLS:` says which one was used. See [TLS fallback pair](build-guide.md#tls-fallback-pair) for what the spare pair is and where it comes from.
 
 **Certificate dates:**
 
@@ -218,7 +218,7 @@ One limit remains. A speaker that never gets onto a network cannot learn the dat
 
 **Getting a green padlock (trusted HTTPS):**
 
-1. Download the CA certificate from `http://encore.local/ca.crt` (or `http://<device-ip>/ca.crt`)
+1. Download the CA certificate from `http://joyeuse.local/ca.crt` (or `http://<device-ip>/ca.crt`)
 2. Install it in your browser or operating system trust store:
    - **Windows**: Double-click the `.crt` file, select "Install Certificate", choose "Local Machine" or "Current User", place in "Trusted Root Certification Authorities"
    - **macOS**: Double-click the `.crt` file, add to Keychain, then set trust to "Always Trust"
@@ -226,7 +226,7 @@ One limit remains. A speaker that never gets onto a network cannot learn the dat
    - **Firefox**: Go to Settings > Privacy & Security > Certificates > View Certificates > Authorities > Import
    - **iOS**: Download the `.crt` file in Safari, install the profile in Settings, then enable full trust under Settings > General > About > Certificate Trust Settings
    - **Android**: Settings > Security > Install from storage (varies by manufacturer)
-3. After installing the CA, `https://encore.local` will show a green padlock and PWA installation will be available.
+3. After installing the CA, `https://joyeuse.local` will show a green padlock and PWA installation will be available.
 
 **Note:** If you factory-reset the device (clearing `/lsync`), a new CA is generated on next boot and you will need to install the new certificate.
 
@@ -235,29 +235,29 @@ One limit remains. A speaker that never gets onto a network cannot learn the dat
 The writable `/lsync` partition survives all flash methods (USB boot, OTA, etc.). To fully
 reset the device and trigger the first-boot setup wizard, you need to clear it manually via SSH.
 
-### Reset Encore Config Only
+### Reset Joyeuse Config Only
 
-Removes Encore configuration, crash state, and logs. WiFi may still auto-connect from
+Removes Joyeuse configuration, crash state, and logs. WiFi may still auto-connect from
 previously saved wpa_supplicant networks.
 
 ```bash
-ssh root@encore.local
-rm -f /lsync/encore/config.toml /lsync/encore/disabled /lsync/encore/safe_mode /lsync/encore/encore.bad
-rm -rf /lsync/encore/crashes
+ssh root@joyeuse.local
+rm -f /lsync/joyeuse/config.toml /lsync/joyeuse/disabled /lsync/joyeuse/safe_mode /lsync/joyeuse/joyeuse.bad
+rm -rf /lsync/joyeuse/crashes
 reboot
 ```
 
 ### Full Factory Reset
 
-Removes all Encore config AND clears saved WiFi networks. The device will boot into AP-only
+Removes all Joyeuse config AND clears saved WiFi networks. The device will boot into AP-only
 mode and present the setup wizard when you connect to the `Invoke-XXXX` access point.
 
 ```bash
-ssh root@encore.local
+ssh root@joyeuse.local
 
-# Clear Encore config
-rm -f /lsync/encore/config.toml /lsync/encore/disabled /lsync/encore/safe_mode /lsync/encore/encore.bad
-rm -rf /lsync/encore/crashes
+# Clear Joyeuse config
+rm -f /lsync/joyeuse/config.toml /lsync/joyeuse/disabled /lsync/joyeuse/safe_mode /lsync/joyeuse/joyeuse.bad
+rm -rf /lsync/joyeuse/crashes
 
 # Clear saved WiFi networks from wpa_supplicant
 wpa_cli -i wlan0 list_networks | tail -n +2 | cut -f1 | while read id; do
@@ -272,13 +272,13 @@ After reboot, connect to the `Invoke-XXXX` WiFi network (password: `ridiculous`)
 portal should open automatically with the setup wizard. If it doesn't, navigate to
 `http://192.168.43.1` in your browser.
 
-### Re-enable Encore After Safe Mode
+### Re-enable Joyeuse After Safe Mode
 
-If Encore crashed and entered safe mode, clear the quarantine state:
+If Joyeuse crashed and entered safe mode, clear the quarantine state:
 
 ```bash
-ssh root@encore.local
-rm -f /lsync/encore/encore.bad /lsync/encore/safe_mode /lsync/encore/disabled
+ssh root@joyeuse.local
+rm -f /lsync/joyeuse/joyeuse.bad /lsync/joyeuse/safe_mode /lsync/joyeuse/disabled
 reboot
 ```
 
@@ -326,7 +326,7 @@ If `/lsync` is corrupted and causing boot issues, you can format it from U-Boot 
 
 ## Crash Diagnostics
 
-Encore captures subsystem crashes in a persistent ring buffer at `/lsync/encore/crashes/`.
+Joyeuse captures subsystem crashes in a persistent ring buffer at `/lsync/joyeuse/crashes/`.
 Each crash is stored as a timestamped JSON file with the subsystem name, error message,
 and backtrace. The last 16 crashes are retained.
 
@@ -337,21 +337,21 @@ and backtrace. The last 16 crashes are retained.
 **Via REST API**:
 ```bash
 # All crashes
-curl -k https://encore.local/api/crashes
+curl -k https://joyeuse.local/api/crashes
 
 # Last crash for a specific subsystem
-curl -k https://encore.local/api/crashes/bluetooth
+curl -k https://joyeuse.local/api/crashes/bluetooth
 ```
 
 **Via SSH**:
 ```bash
-ls /lsync/encore/crashes/
-cat /lsync/encore/crashes/*.json
+ls /lsync/joyeuse/crashes/
+cat /lsync/joyeuse/crashes/*.json
 ```
 
 ### Debug Mode
 
-Encore supports three debug modes per subsystem, configurable in `config.toml` or via the
+Joyeuse supports three debug modes per subsystem, configurable in `config.toml` or via the
 web dashboard:
 
 | Mode | Behavior |
@@ -373,7 +373,7 @@ Or at runtime via WebSocket `SetDebugMode` command.
 
 ### Hardware Debug API
 
-For hardware investigation, Encore exposes debug endpoints (GPIO and UART probing).
+For hardware investigation, Joyeuse exposes debug endpoints (GPIO and UART probing).
 These are for development use only — GPIO operations can cause CPU core pegging
 if used incorrectly.
 
@@ -394,19 +394,19 @@ See [architecture.md](architecture.md) for the full REST API reference.
 
 ## Logs
 
-Encore writes `/lsync/encore/encore.log` for the current boot. At startup the previous
-run's log is rotated to `/lsync/encore/encore.log.prev` (rather than truncated), so the log
+Joyeuse writes `/lsync/joyeuse/joyeuse.log` for the current boot. At startup the previous
+run's log is rotated to `/lsync/joyeuse/joyeuse.log.prev` (rather than truncated), so the log
 of a run that crashed or was rebooted by the watchdog survives into the next boot.
 
 If a run dies from an uncaught panic, a one-line record with the file and line is appended
-to `/lsync/encore/panic.log` and flushed to NAND immediately — this is the place to look
+to `/lsync/joyeuse/panic.log` and flushed to NAND immediately — this is the place to look
 when a binary starts and then disappears, since it survives even a watchdog reboot.
 
 | File | Purpose |
 |------|---------|
-| `/lsync/encore/encore.log` | Encore runtime log (current boot) |
-| `/lsync/encore/encore.log.prev` | Previous boot's log (rotated at startup) |
-| `/lsync/encore/panic.log` | Appended panic records (file:line), flushed to disk |
+| `/lsync/joyeuse/joyeuse.log` | Joyeuse runtime log (current boot) |
+| `/lsync/joyeuse/joyeuse.log.prev` | Previous boot's log (rotated at startup) |
+| `/lsync/joyeuse/panic.log` | Appended panic records (file:line), flushed to disk |
 | `/tmp/supervisor.log` | Supervisor startup/crash log |
 | `/tmp/auto_wifi_firewall.log` | WiFi connection |
 | `/tmp/start_ap.log` | Access point |

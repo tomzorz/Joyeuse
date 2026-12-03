@@ -1,6 +1,6 @@
 # Desktop & Mobile App
 
-The Encore app is a standalone [Tauri v2](https://v2.tauri.app/) wrapper around the same
+The Joyeuse app is a standalone [Tauri v2](https://v2.tauri.app/) wrapper around the same
 WASM dashboard that runs on the speaker itself. Instead of opening a browser and navigating
 to your speaker's IP, the app gives you a native window with speaker discovery, remembered
 connections, and custom window controls -- no browser required.
@@ -16,14 +16,14 @@ the WASM frontend and points it at your speaker over the local network.
 | Android | Android WebView | API 24+ (7.0) | APK |
 
 macOS (WKWebView), Linux (WebKitGTK), and iOS (WKWebView) are supported by Tauri v2 but
-have not been tested with Encore. The build system produces installers for the host platform
+have not been tested with Joyeuse. The build system produces installers for the host platform
 only -- cross-compilation requires each platform's native toolchain.
 
 ## Using the App
 
 On launch, the app shows a **Connect** screen:
 
-1. Enter your speaker's IP address (e.g., `192.168.1.42`) or hostname (`encore.local`
+1. Enter your speaker's IP address (e.g., `192.168.1.42`) or hostname (`joyeuse.local`
    if mDNS works on your network).
 2. Tap **Connect**. The app saves this address in local storage and reconnects automatically
    on next launch.
@@ -50,7 +50,7 @@ For browser-based access where you want a trusted green padlock, see the
 
 ### Prerequisites
 
-- **Rust nightly** -- version pinned in `encore/rust-toolchain.toml` (installed automatically by rustup)
+- **Rust nightly** -- version pinned in `joyeuse/rust-toolchain.toml` (installed automatically by rustup)
 - **wasm-pack** -- `cargo install wasm-pack`
 - **Tauri CLI v2** -- `cargo install tauri-cli@^2`
 
@@ -76,14 +76,14 @@ make app-android       # Build WASM + signed APK
 make app-android-dev   # Dev mode on connected device
 ```
 
-Build output goes to `build/android/Encore.apk`. The Makefile generates a debug keystore
+Build output goes to `build/android/Joyeuse.apk`. The Makefile generates a debug keystore
 on first build and handles zipalign + apksigner automatically.
 
 ### Notes
 
 - WASM must be built before the app, but all `make app*` targets depend on `make wasm`
   and handle this automatically.
-- The app crate lives at `encore/crates/encore-app/`. Tauri configuration is in
-  `encore/crates/encore-app/tauri.conf.json`.
+- The app crate lives at `joyeuse/crates/joyeuse-app/`. Tauri configuration is in
+  `joyeuse/crates/joyeuse-app/tauri.conf.json`.
 - The WASM dashboard is assembled into `build/app-dist/` (web assets + branding) which
   Tauri bundles as the frontend.

@@ -10,7 +10,7 @@ firmware/*.squashfs
 firmware/dsp_test/
 flash/83_IMAGE
 buildroot/
-rootfs/usr/bin/encore
+rootfs/usr/bin/joyeuse
 branding-kit/
 
 # Downloaded/built artifacts (not source)
@@ -70,8 +70,8 @@ rustc-ice-*.txt
 # Verify patterns (personal credentials — never commit)
 .verify-patterns
 
-# Local device / SSH overrides (device IP, SSH password). See .encore-env.example.
-.encore-env
+# Local device / SSH overrides (device IP, SSH password). See .joyeuse-env.example.
+.joyeuse-env
 
 # Credentials (should never exist, but just in case)
 spotify_client_id.txt
@@ -91,6 +91,6 @@ spotify_client_id.txt
 *.pdf
 
 # librespot-audio is vendored + patched (upstream PR #1722) and MUST be tracked
-# despite the vendor/ rule above; the [patch.crates-io] in encore/Cargo.toml needs it.
-!encore/vendor/
-!encore/vendor/librespot-audio/**
+# despite the vendor/ rule above; the [patch.crates-io] in joyeuse/Cargo.toml needs it.
+!joyeuse/vendor/
+!joyeuse/vendor/librespot-audio/**

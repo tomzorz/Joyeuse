@@ -4,25 +4,25 @@
 set -x
 
 echo "=== PROCESSES ==="
-ps | grep -E 'encore|hostapd|dnsmasq|python|librespot'
+ps | grep -E 'joyeuse|hostapd|dnsmasq|python|librespot'
 
 echo "=== INTERFACES ==="
 ifconfig p2p0 2>&1 | head -3
 ifconfig wlan0 2>&1 | head -3
 
 echo "=== CONFIG ==="
-cat /lsync/encore/config.toml 2>/dev/null | grep -E 'ap_|wifi_ssid'
+cat /lsync/joyeuse/config.toml 2>/dev/null | grep -E 'ap_|wifi_ssid'
 
-echo "=== ENCORE LOG (last 30 network lines) ==="
-grep -iE 'network|ap |stop_ap|keep_alive|mdns' /lsync/encore/encore.log 2>/dev/null | tail -30
+echo "=== JOYEUSE LOG (last 30 network lines) ==="
+grep -iE 'network|ap |stop_ap|keep_alive|mdns' /lsync/joyeuse/joyeuse.log 2>/dev/null | tail -30
 
 echo "=== BOOT LOG ==="
 cat /tmp/start_ap.log 2>/dev/null
 
-echo "=== DISABLE ENCORE (prevent restart loop) ==="
-killall encore 2>/dev/null
-touch /lsync/encore/disabled
-echo "Encore disabled. AP should recover on next manual start_ap.sh"
+echo "=== DISABLE JOYEUSE (prevent restart loop) ==="
+killall joyeuse 2>/dev/null
+touch /lsync/joyeuse/disabled
+echo "Joyeuse disabled. AP should recover on next manual start_ap.sh"
 
 echo "=== RESTART AP ==="
 killall hostapd 2>/dev/null

@@ -12,7 +12,7 @@
 # init.rc starts sshd in "on boot", after mount_partition.sh has mounted /lsync
 # in "on fs".
 
-KEYS=/lsync/encore/dropbear
+KEYS=/lsync/joyeuse/dropbear
 mkdir -p "$KEYS" && chmod 700 "$KEYS"
 
 ARGS=""

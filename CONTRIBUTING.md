@@ -8,11 +8,11 @@ on other hardware revisions, and bug reports.
 Before diving in, read these:
 
 - [Architecture](docs/architecture.md) — boot sequence, subsystem lifecycle, hardware overview
-- [Build Guide](docs/build-guide.md) — full setup instructions for building Encore and firmware images
+- [Build Guide](docs/build-guide.md) — full setup instructions for building Joyeuse and firmware images
 - [Hardware Reference](docs/hardware.md) — SoC peripherals, I2C bus, audio path
 - [Flashing Guide](docs/flashing.md) — how to get firmware onto the device
 
-Most contributors only need Rust — `make encore` builds from any OS without WSL.
+Most contributors only need Rust — `make joyeuse` builds from any OS without WSL.
 See the [Build Guide](docs/build-guide.md) for prerequisites and instructions.
 
 ## How to Contribute
@@ -69,12 +69,12 @@ has ever been permanently bricked.
 When filing a bug report, include:
 
 - What you were doing when the issue occurred
-- Device log output (`/lsync/encore/encore.log` or the web dashboard Logs tab)
+- Device log output (`/lsync/joyeuse/joyeuse.log` or the web dashboard Logs tab)
 - Your network setup (WiFi, AP mode, USB RNDIS). USB RNDIS is a reliable
   WiFi-independent channel: plug a cable into the speaker's USB port and it
   comes up as a network adapter at 10.55.55.1, giving you SSH and the web
   dashboard without WiFi.
-- Build information (commit hash, `make encore` output)
+- Build information (commit hash, `make joyeuse` output)
 
 ## Questions?
 

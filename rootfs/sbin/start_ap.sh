@@ -8,30 +8,30 @@ while [ $TRIES -lt 60 ]; do
 done
 if [ $TRIES -ge 60 ]; then echo "$(date) TIMEOUT waiting for p2p0" >> $LOG; exit 1; fi
 
-# If the Encore process is running, it will manage AP lifecycle.
-# Only bring p2p0 up and exit — Encore handles hostapd, dnsmasq,
+# If the Joyeuse process is running, it will manage AP lifecycle.
+# Only bring p2p0 up and exit — Joyeuse handles hostapd, dnsmasq,
 # and band coordination itself.
 #
-# IMPORTANT: Check the PROCESS, not the binary file. After Encore
+# IMPORTANT: Check the PROCESS, not the binary file. After Joyeuse
 # crashes, the supervisor calls this script to restore AP for SSH
 # recovery — the binary still exists on disk but the process is dead.
 # In that case we MUST do full AP management below.
-if pgrep -x encore >/dev/null 2>&1; then
-    echo "$(date) Encore process running — minimal p2p0 setup only" >> $LOG
+if pgrep -x joyeuse >/dev/null 2>&1; then
+    echo "$(date) Joyeuse process running — minimal p2p0 setup only" >> $LOG
     ifconfig p2p0 up 2>/dev/null
     touch /tmp/p2p0_ready
     exit 0
 fi
 
-# Also skip if Encore hasn't started yet but will soon (first boot).
+# Also skip if Joyeuse hasn't started yet but will soon (first boot).
 # The supervisor has a 5s safety delay — if we're within the first
-# 15s of boot and an Encore binary exists and isn't disabled, wait
-# for Encore to take over. Otherwise, do full AP management.
-if [ ! -f /lsync/encore/disabled ]; then
+# 15s of boot and an Joyeuse binary exists and isn't disabled, wait
+# for Joyeuse to take over. Otherwise, do full AP management.
+if [ ! -f /lsync/joyeuse/disabled ]; then
     UPTIME=$(cat /proc/uptime | cut -d. -f1)
     if [ "$UPTIME" -lt 15 ] 2>/dev/null; then
-        if [ -x /lsync/encore/encore ] || [ -x /usr/bin/encore ]; then
-            echo "$(date) Encore will start soon (uptime=${UPTIME}s) — minimal p2p0 setup" >> $LOG
+        if [ -x /lsync/joyeuse/joyeuse ] || [ -x /usr/bin/joyeuse ]; then
+            echo "$(date) Joyeuse will start soon (uptime=${UPTIME}s) — minimal p2p0 setup" >> $LOG
             ifconfig p2p0 up 2>/dev/null
             touch /tmp/p2p0_ready
             exit 0
@@ -39,8 +39,8 @@ if [ ! -f /lsync/encore/disabled ]; then
     fi
 fi
 
-# Encore is NOT running and won't start — do full AP management.
-# This covers: safe mode, Encore disabled, Encore crashed, no binary.
+# Joyeuse is NOT running and won't start — do full AP management.
+# This covers: safe mode, Joyeuse disabled, Joyeuse crashed, no binary.
 
 # Wait for STA to connect before starting AP, but only if there's a saved network.
 # The Marvell 88W8887 has a single radio shared between STA and AP.
@@ -66,7 +66,7 @@ else
 fi
 
 # Hardcoded AP credentials — this script is the recovery path and must never fail.
-# Custom AP SSID/password from config.toml is applied by Encore when it starts.
+# Custom AP SSID/password from config.toml is applied by Joyeuse when it starts.
 MAC=$(cat /sys/class/net/wlan0/address 2>/dev/null || cat /sys/class/net/p2p0/address 2>/dev/null || echo "")
 SUFFIX=$(echo "$MAC" | sed 's/://g' | tail -c 5 | tr 'a-f' 'A-F')
 [ ${#SUFFIX} -eq 4 ] && AP_SSID="Invoke-${SUFFIX}" || AP_SSID="Invoke"

@@ -2,8 +2,8 @@
 # scripts/build/gen_tls_fallback.sh - Create the fallback TLS pair in build/tls/.
 #
 # The firmware makes its own HTTPS certificate on first boot and keeps it in
-# /lsync/encore/tls. If that ever fails, it loads cert.pem and key.pem from
-# /usr/share/encore/tls instead, and if those are missing too it makes a
+# /lsync/joyeuse/tls. If that ever fails, it loads cert.pem and key.pem from
+# /usr/share/joyeuse/tls instead, and if those are missing too it makes a
 # throwaway certificate in memory. This script creates the pair for the middle
 # step.
 #
@@ -71,8 +71,8 @@ echo "TLS fallback pair: creating $CERT and $KEY"
 umask 077
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
     -keyout "$KEY" -out "$CERT" -days 3650 \
-    -subj "/CN=encore.local" \
-    -addext "subjectAltName=DNS:encore.local,DNS:hkinvoke.local,IP:192.168.43.1,IP:10.55.55.1" \
+    -subj "/CN=joyeuse.local" \
+    -addext "subjectAltName=DNS:joyeuse.local,DNS:hkinvoke.local,IP:192.168.43.1,IP:10.55.55.1" \
     -addext "basicConstraints=critical,CA:FALSE" \
     -addext "keyUsage=critical,digitalSignature" \
     -addext "extendedKeyUsage=serverAuth"

@@ -12,7 +12,7 @@ the effort to port Linux 6.1 LTS to the Marvell BG2CDP (88DE3006) SoC.
 
 **What we gain:**
 - Modern kernel security (ASLR, stack protector, seccomp)
-- Working iptables/nftables (stock kernel is too old for Encore's firewall needs)
+- Working iptables/nftables (stock kernel is too old for Joyeuse's firewall needs)
 - conntrack support (currently unavailable — stock lacks the module)
 - kexec support (enables kernel self-updates without reflashing)
 - Modern driver framework (DT-based, upstream I2C/GPIO/WDT drivers)
@@ -269,9 +269,9 @@ MMIO Regions (from /proc/iomem):
 | **Audio (I2S/ASoC)** | `vendor/kernel/sound/soc/berlin/` | Very High | 4 |
 | **YAFFS2** | `vendor/kernel/fs/yaffs2/` or staging tree | Medium | 2 |
 
-### Not Needed (Encore handles in userspace)
+### Not Needed (Joyeuse handles in userspace)
 
-| Function | Encore Implementation |
+| Function | Joyeuse Implementation |
 |----------|-------------------|
 | DSP SPI firmware upload | Direct SPI via `/dev/spidev` or MMIO |
 | MCU I2C protocol | Via `/dev/i2c-0` |
@@ -497,8 +497,8 @@ infinite `cpu_relax()` loop with IRQs disabled. No HOTPLUG_CPU needed.
 
 **Permanent boot flow:**
 1. Stock encrypted kernel boots from NAND (3.8.13-yocto-standard)
-2. Our rootfs runs `mount_partition.sh` → loads Encore
-3. Encore (or boot script) loads `kexec-mod.ko` from `/lsync/kexec/`
+2. Our rootfs runs `mount_partition.sh` → loads Joyeuse
+3. Joyeuse (or boot script) loads `kexec-mod.ko` from `/lsync/kexec/`
 4. `kexec -l /lsync/kexec/zImage-dtb` loads the new kernel via /dev/kexec ioctl
 5. `kexec -e` executes: `machine_shutdown()` → `machine_kexec()` → custom 6.1 kernel boots
 
@@ -639,12 +639,12 @@ No kexec module needed! The USB boot path provides direct, unencrypted kernel lo
 | P2 | SDHCI + WiFi (mwifiex) | Needs clock tree working |
 | P3 | Audio (I2S/ASoC) | Major vendor driver port (~15K lines) |
 | P3 | USB | Mainline chipidea, needs PHY |
-| P4 | Bluetooth | Encore uses raw kernel sockets — may not need kernel driver |
+| P4 | Bluetooth | Joyeuse uses raw kernel sockets — may not need kernel driver |
 
 ### Phase 5: Integration
 - [ ] Build SquashFS rootfs with new kernel modules
 - [ ] Package as flashable firmware image
-- [ ] Test all Encore subsystems against new kernel
+- [ ] Test all Joyeuse subsystems against new kernel
 - [ ] Enable SMP with HOTPLUG_CPU
 - [ ] Performance comparison vs 3.8.13
 

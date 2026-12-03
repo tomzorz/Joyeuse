@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dump all 320 pages of ADSP-21489 SRAM via SPI.
 
-Opens /dev/spidev0.0 directly. Safe to run alongside Encore as long as
+Opens /dev/spidev0.0 directly. Safe to run alongside Joyeuse as long as
 no one triggers SPI commands (web UI DSP controls) during the dump.
 
 Output: /lsync/dsp_dump.bin (raw concatenation of 320 SPI responses)

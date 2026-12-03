@@ -1,0 +1,22 @@
+# cargo-audit settings for CI's "Dependency audit" job (`cd joyeuse && cargo audit`).
+#
+# Each ignored advisory was checked against how Joyeuse uses the crate. Drop an
+# entry once the crate that pulls it in ships a fix. cargo-audit ignores by
+# advisory ID, so an entry also hides that advisory for any other version of
+# the crate.
+[advisories]
+ignore = [
+    # quick-xml 0.38 via plist, pulled in by Tauri (tauri, tauri-codegen,
+    # tauri-utils) for the desktop app only; it never reaches the firmware.
+    # Denial of service from crafted XML. Fixed in quick-xml 0.41, which
+    # plist 1.8 does not accept.
+    "RUSTSEC-2026-0194",
+    "RUSTSEC-2026-0195",
+
+    # rustls-webpki 0.102 via rumqttc 0.24: certificate-validation bugs. That
+    # copy is only used for MQTT over TLS, which Joyeuse does not configure.
+    "RUSTSEC-2026-0049",
+    "RUSTSEC-2026-0098",
+    "RUSTSEC-2026-0099",
+    "RUSTSEC-2026-0104",
+]

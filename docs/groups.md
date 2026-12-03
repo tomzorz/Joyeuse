@@ -1,6 +1,6 @@
 # Multi-Speaker Groups
 
-Groups let multiple Invokes running Encore play audio in sync across rooms. One speaker
+Groups let multiple Invokes running Joyeuse play audio in sync across rooms. One speaker
 acts as leader and streams audio to the others over the local network or P2P AP.
 
 ---
@@ -10,7 +10,7 @@ acts as leader and streams audio to the others over the local network or P2P AP.
 ### Discovery
 
 Speakers find each other using mDNS. Each device with groups enabled advertises
-a `_encore-group._tcp` service on the local network. The advertisement includes
+a `_joyeuse-group._tcp` service on the local network. The advertisement includes
 TXT records with:
 
 - `id` -- the speaker's unique peer ID (UUID v4, auto-generated on first boot)
@@ -127,7 +127,7 @@ Equalizer / custom audio settings are not synchronized.
 
 ## Configuration
 
-Add a `[group]` section to `/lsync/encore/config.toml`:
+Add a `[group]` section to `/lsync/joyeuse/config.toml`:
 
 ```toml
 [group]

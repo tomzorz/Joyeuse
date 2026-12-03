@@ -2,7 +2,7 @@
 # Wait for device to come back after kexec/reboot
 # Usage: wait_reboot.sh [IP] [MAX_SECONDS]
 . "$(dirname "$0")/../common.sh"
-IP="${1:-$ENCORE_DEVICE_IP}"
+IP="${1:-$JOYEUSE_DEVICE_IP}"
 MAX="${2:-120}"
 echo "Waiting for $IP (max ${MAX}s)..."
 elapsed=0

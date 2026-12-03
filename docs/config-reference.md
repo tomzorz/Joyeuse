@@ -1,12 +1,12 @@
 # Configuration Reference
 
-Encore stores its configuration at `/lsync/encore/config.toml` on the device. This
+Joyeuse stores its configuration at `/lsync/joyeuse/config.toml` on the device. This
 file persists across reboots and firmware updates.
 
 You can edit the config in three ways:
 
 1. **Web dashboard** -- most settings are editable from the Settings panel
-2. **SSH** -- `vi /lsync/encore/config.toml` (password: `ridiculous`)
+2. **SSH** -- `vi /lsync/joyeuse/config.toml` (password: `ridiculous`)
 3. **OTA** -- some settings can be changed via the REST API
 
 The file uses [TOML](https://toml.io/) syntax. Every field has a built-in default, so
@@ -24,7 +24,7 @@ This file shows every section with its default values:
 
 ```toml
 [device]
-name = "Encore"
+name = "Joyeuse"
 
 [audio]
 master_volume = 70
@@ -112,7 +112,7 @@ General device identity.
 
 | Field  | Type   | Default    | Description |
 |--------|--------|------------|-------------|
-| `name` | string | `"Encore"` | Display name shown in Spotify Connect, Bluetooth pairing, mDNS, and the web dashboard. |
+| `name` | string | `"Joyeuse"` | Display name shown in Spotify Connect, Bluetooth pairing, mDNS, and the web dashboard. |
 
 Changes take effect on reboot (mDNS and Spotify Connect names are set at startup).
 
@@ -231,7 +231,7 @@ Spotify Connect through Spotify Soloist, which the speaker downloads from Spotif
 |-----------|------|---------|-------------|
 | `enabled` | bool | `true`  | Enable Spotify Connect. Device appears in Spotify app when enabled. |
 
-Soloist streams at the quality the account allows and has no bitrate or normalisation settings, so the librespot-era keys (`bitrate`, `gapless`, `normalisation`, `normalisation_type`, `normalisation_pregain_db`, `cache_path`) are ignored if an older file still has them. The Soloist API key is not in this file: it lives in Soloist's own store under `/lsync/encore/soloist/data`, set from the dashboard or `POST /api/spotify/key`, and a factory reset removes it. Disabling Spotify removes the Spotify tab from the dashboard.
+Soloist streams at the quality the account allows and has no bitrate or normalisation settings, so the librespot-era keys (`bitrate`, `gapless`, `normalisation`, `normalisation_type`, `normalisation_pregain_db`, `cache_path`) are ignored if an older file still has them. The Soloist API key is not in this file: it lives in Soloist's own store under `/lsync/joyeuse/soloist/data`, set from the dashboard or `POST /api/spotify/key`, and a factory reset removes it. Disabling Spotify removes the Spotify tab from the dashboard.
 
 ---
 
@@ -295,9 +295,9 @@ Each `[[wakeword.words]]` entry:
 | Field       | Type           | Default | Description |
 |-------------|----------------|---------|-------------|
 | `name`      | string         | —       | Name sent to Home Assistant in the `detection` event, e.g. `"hey_cortana"`. Underscores become spaces in the phrase the satellite advertises. |
-| `model`     | string         | —       | openWakeWord classifier model: a file name under `/lsync/encore/wakewords/`, or an absolute path. |
+| `model`     | string         | —       | openWakeWord classifier model: a file name under `/lsync/joyeuse/wakewords/`, or an absolute path. |
 | `threshold` | f32            | `0.5`   | Model score (0 to 1) at or above which the word counts as heard. |
-| `dsp_gate`  | bool           | `false` | Also require the DSP's built-in "Hey Cortana" trigger within `gate_window_ms` of the model hit. Only meaningful for a "hey cortana" model: the stock speaker used the DSP's detector as a first stage too, and it alone false-triggers too easily. Turns DSP event polling on. The DSP sends no trigger under Encore yet, so a gated word never fires (see [Wake Words](wakeword.md)). |
+| `dsp_gate`  | bool           | `false` | Also require the DSP's built-in "Hey Cortana" trigger within `gate_window_ms` of the model hit. Only meaningful for a "hey cortana" model: the stock speaker used the DSP's detector as a first stage too, and it alone false-triggers too easily. Turns DSP event polling on. The DSP sends no trigger under Joyeuse yet, so a gated word never fires (see [Wake Words](wakeword.md)). |
 | `pipeline`  | string or null | *unset* | Home Assistant pipeline to run for this word; unset uses the satellite's pipeline. |
 
 The models, how detection works and how to tune it are in [Wake Words](wakeword.md). Wake word changes currently require a reboot.
@@ -346,7 +346,7 @@ VPN changes currently require a reboot.
 
 ### `[group]`
 
-Multi-speaker synchronization. Groups Encore devices on the local network for
+Multi-speaker synchronization. Groups Joyeuse devices on the local network for
 synchronized audio playback.
 
 | Field        | Type           | Default     | Description |

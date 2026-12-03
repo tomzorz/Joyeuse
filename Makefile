@@ -22,7 +22,7 @@ else
   RUN_LINUX = bash -lc "cd '$(CURDIR)' && $(1)"
 endif
 
-.PHONY: help test lint lint-app tls firmware wasm encore app-dist app-icons app app-dev app-android app-android-dev kernel kernel-vendor kexec download clean clean-kernel clean-kernel-vendor clean-kexec clean-all distclean verify check-wsl
+.PHONY: help test lint lint-app tls firmware wasm joyeuse app-dist app-icons app app-dev app-android app-android-dev kernel kernel-vendor kexec download clean clean-kernel clean-kernel-vendor clean-kexec clean-all distclean verify check-wsl
 
 # Default target — show usage
 .DEFAULT_GOAL := help
@@ -42,7 +42,7 @@ help:
 	@echo "Harman Kardon Invoke Community Firmware"
 	@echo ""
 	@echo "Targets:"
-	@echo "  make encore           Build WASM dashboard + ARM binary"
+	@echo "  make joyeuse           Build WASM dashboard + ARM binary"
 	@echo "  make firmware         Build full firmware image"
 	@echo "  make tls              Create the TLS fallback pair in build/tls/"
 	@echo "  make wasm             Build WASM web dashboard only"
@@ -63,23 +63,23 @@ help:
 	@echo "  make clean-all        Clean everything"
 	@echo ""
 	@echo "Workflow:  make download, make firmware, flash"
-	@echo "Output:    build/encore, build/firmware/, build/desktop/, build/android/"
+	@echo "Output:    build/joyeuse, build/firmware/, build/desktop/, build/android/"
 
 test:
-	cd encore && cargo test --workspace --exclude encore-app
+	cd joyeuse && cargo test --workspace --exclude joyeuse-app
 
 # Format + lint gate: rustfmt --check first, then clippy. The -A lints are deferred
-# refactors, not bugs. encore-app is excluded (Tauri needs system GTK/webkit). encore-wasm
+# refactors, not bugs. joyeuse-app is excluded (Tauri needs system GTK/webkit). joyeuse-wasm
 # is linted on its wasm32 target and kept warning-clean on purpose: nightly-2025-12-07's
 # diagnostic renderer ICEs while drawing wasm warning spans, so any new wasm warning
 # surfaces as a clippy ICE — keeping it at zero means there is nothing to render and no ICE.
 lint:
-	cd encore && cargo fmt --all --check
-	cd encore && cargo clippy --workspace --exclude encore-app --exclude encore-wasm --all-targets -- \
+	cd joyeuse && cargo fmt --all --check
+	cd joyeuse && cargo clippy --workspace --exclude joyeuse-app --exclude joyeuse-wasm --all-targets -- \
 		-D warnings \
 		-A clippy::too_many_arguments -A clippy::type_complexity -A clippy::large_enum_variant \
 		-A clippy::needless_range_loop -A clippy::manual_async_fn -A clippy::wrong_self_convention
-	cd encore && cargo clippy -p encore-wasm --target wasm32-unknown-unknown --all-targets -- \
+	cd joyeuse && cargo clippy -p joyeuse-wasm --target wasm32-unknown-unknown --all-targets -- \
 		-D warnings \
 		-A clippy::too_many_arguments -A clippy::type_complexity -A clippy::needless_range_loop
 
@@ -87,9 +87,9 @@ lint:
 # packages (WebKitGTK and friends on Linux). The app embeds build/app-dist when it
 # compiles, so run `make app-dist` first; CI uses a placeholder page instead.
 lint-app:
-	cd encore && cargo clippy -p encore-app --all-targets -- -D warnings
+	cd joyeuse && cargo clippy -p joyeuse-app --all-targets -- -D warnings
 
-firmware: encore check-wsl
+firmware: joyeuse check-wsl
 	$(call RUN_LINUX,bash scripts/build/build_firmware.sh)
 
 # TLS fallback pair for the firmware image (git-ignored). `make firmware` runs
@@ -98,70 +98,70 @@ tls:
 	bash scripts/build/gen_tls_fallback.sh
 
 wasm:
-	wasm-pack build encore/crates/encore-wasm --target web --out-dir ../../web/pkg
+	wasm-pack build joyeuse/crates/joyeuse-wasm --target web --out-dir ../../web/pkg
 
-encore: wasm
-	bash scripts/build/build_encore.sh
+joyeuse: wasm
+	bash scripts/build/build_joyeuse.sh
 
 # Assemble web dashboard + branding into build/app-dist/ for Tauri
 app-dist: wasm
 	@echo "=== Assembling app-dist ==="
 	rm -rf build/app-dist
 	mkdir -p build/app-dist/branding
-	cp -r encore/web/* build/app-dist/
+	cp -r joyeuse/web/* build/app-dist/
 	cp branding/*.png build/app-dist/branding/
 
 app-icons:
 	@echo "=== Generating Tauri app icons ==="
-	cd encore/crates/encore-app && cargo tauri icon ../../../branding/app-icon-dark.png
+	cd joyeuse/crates/joyeuse-app && cargo tauri icon ../../../branding/app-icon-dark.png
 
 app: app-dist app-icons
 	@# Clear WebView2 cache to prevent stale frontend content
 	-taskkill //F //IM msedgewebview2.exe 2>/dev/null; true
-	rm -rf "$(LOCALAPPDATA)/com.encore.speaker" 2>/dev/null; true
-	cd encore/crates/encore-app && cargo tauri build
+	rm -rf "$(LOCALAPPDATA)/com.joyeuse.speaker" 2>/dev/null; true
+	cd joyeuse/crates/joyeuse-app && cargo tauri build
 	@echo "=== Collecting desktop build outputs ==="
 	mkdir -p build/desktop
-	cp -f encore/target/release/bundle/msi/*.msi build/desktop/ 2>/dev/null; true
-	cp -f encore/target/release/bundle/nsis/*-setup.exe build/desktop/ 2>/dev/null; true
-	cp -f encore/target/release/bundle/dmg/*.dmg build/desktop/ 2>/dev/null; true
-	cp -f encore/target/release/bundle/deb/*.deb build/desktop/ 2>/dev/null; true
-	cp -f encore/target/release/bundle/appimage/*.AppImage build/desktop/ 2>/dev/null; true
+	cp -f joyeuse/target/release/bundle/msi/*.msi build/desktop/ 2>/dev/null; true
+	cp -f joyeuse/target/release/bundle/nsis/*-setup.exe build/desktop/ 2>/dev/null; true
+	cp -f joyeuse/target/release/bundle/dmg/*.dmg build/desktop/ 2>/dev/null; true
+	cp -f joyeuse/target/release/bundle/deb/*.deb build/desktop/ 2>/dev/null; true
+	cp -f joyeuse/target/release/bundle/appimage/*.AppImage build/desktop/ 2>/dev/null; true
 	@echo "  Output: build/desktop/"
 	@ls -lh build/desktop/
 
 app-dev: app-dist app-icons
-	cd encore/crates/encore-app && cargo tauri dev
+	cd joyeuse/crates/joyeuse-app && cargo tauri dev
 
 ANDROID_BUILD_TOOLS = $(shell ls -d "$(LOCALAPPDATA)/Android/Sdk/build-tools"/*/ 2>/dev/null | tail -1)
 
 app-android: app-dist app-icons
-	cd encore/crates/encore-app && cargo tauri android build
+	cd joyeuse/crates/joyeuse-app && cargo tauri android build
 	@echo "=== Signing and collecting Android build ==="
 	mkdir -p build/android
-	@if [ ! -f build/encore-debug.keystore ]; then \
+	@if [ ! -f build/joyeuse-debug.keystore ]; then \
 		echo "  Generating debug keystore..."; \
 		keytool -genkeypair \
-			-keystore "$(CURDIR)\build\encore-debug.keystore" \
-			-alias encore -keyalg RSA -keysize 2048 -validity 10000 \
-			-storepass encore123 -keypass encore123 \
-			-dname "CN=Encore Debug, O=Encore, C=US" 2>/dev/null; \
+			-keystore "$(CURDIR)\build\joyeuse-debug.keystore" \
+			-alias joyeuse -keyalg RSA -keysize 2048 -validity 10000 \
+			-storepass joyeuse123 -keypass joyeuse123 \
+			-dname "CN=Joyeuse Debug, O=Joyeuse, C=US" 2>/dev/null; \
 	fi
 	"$(ANDROID_BUILD_TOOLS)zipalign.exe" -f 4 \
-		"$(CURDIR)\encore\crates\encore-app\gen\android\app\build\outputs\apk\universal\release\app-universal-release-unsigned.apk" \
+		"$(CURDIR)\joyeuse\crates\joyeuse-app\gen\android\app\build\outputs\apk\universal\release\app-universal-release-unsigned.apk" \
 		"$(CURDIR)\build\android\app-aligned.apk"
 	"$(ANDROID_BUILD_TOOLS)apksigner.bat" sign \
-		--ks "$(CURDIR)\build\encore-debug.keystore" \
-		--ks-key-alias encore --ks-pass pass:encore123 --key-pass pass:encore123 \
-		--out "$(CURDIR)\build\android\Encore.apk" \
+		--ks "$(CURDIR)\build\joyeuse-debug.keystore" \
+		--ks-key-alias joyeuse --ks-pass pass:joyeuse123 --key-pass pass:joyeuse123 \
+		--out "$(CURDIR)\build\android\Joyeuse.apk" \
 		"$(CURDIR)\build\android\app-aligned.apk"
 	rm -f build/android/app-aligned.apk
-	cp -f encore/crates/encore-app/gen/android/app/build/outputs/bundle/universalRelease/*.aab build/android/ 2>/dev/null; true
+	cp -f joyeuse/crates/joyeuse-app/gen/android/app/build/outputs/bundle/universalRelease/*.aab build/android/ 2>/dev/null; true
 	@echo "  Output: build/android/"
 	@ls -lh build/android/
 
 app-android-dev: app-dist app-icons
-	cd encore/crates/encore-app && cargo tauri android dev
+	cd joyeuse/crates/joyeuse-app && cargo tauri android dev
 
 kernel: check-wsl
 	$(call RUN_LINUX,bash scripts/build/build_kernel.sh)
@@ -177,8 +177,8 @@ download: check-wsl
 
 clean:
 	rm -rf build
-	cd encore && cargo clean 2>/dev/null; true
-	rm -rf encore/web/pkg
+	cd joyeuse && cargo clean 2>/dev/null; true
+	rm -rf joyeuse/web/pkg
 
 clean-kernel: check-wsl
 	$(call RUN_LINUX,bash scripts/build/build_kernel.sh clean)

@@ -4,7 +4,7 @@ name: Release
 # end-to-end as a verification gate, but intentionally does NOT upload the
 # resulting 83_IMAGE or rootfs.squashfs. Those outputs contain stock
 # Harman rootfs components and are not ours to redistribute. Only the
-# standalone Encore ARM binary (pure GPL-3.0 project code) is attached
+# standalone Joyeuse ARM binary (pure GPL-3.0 project code) is attached
 # to the GitHub release. Users run `make firmware` themselves against
 # their own stock image to produce a flashable image.
 
@@ -24,7 +24,7 @@ env:
 
 jobs:
   build:
-    name: Build Encore binary
+    name: Build Joyeuse binary
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -63,18 +63,18 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            encore/target
-          key: ${{ runner.os }}-cargo-release-${{ hashFiles('encore/Cargo.lock') }}
+            joyeuse/target
+          key: ${{ runner.os }}-cargo-release-${{ hashFiles('joyeuse/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-release-
 
-      - name: Build Encore
-        run: BUILD_VERSION="${GITHUB_REF_NAME}" make encore
+      - name: Build Joyeuse
+        run: BUILD_VERSION="${GITHUB_REF_NAME}" make joyeuse
 
-      - name: Upload Encore binary
+      - name: Upload Joyeuse binary
         uses: actions/upload-artifact@v4
         with:
-          name: encore-binary
-          path: build/encore
+          name: joyeuse-binary
+          path: build/joyeuse
 
   firmware:
     name: Build firmware image
@@ -83,14 +83,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download Encore binary
+      - name: Download Joyeuse binary
         uses: actions/download-artifact@v4
         with:
-          name: encore-binary
+          name: joyeuse-binary
           path: build
 
       - name: Make binary executable
-        run: chmod 755 build/encore
+        run: chmod 755 build/joyeuse
 
       - name: Cache stock firmware image
         id: cache-stock
@@ -134,10 +134,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download Encore binary
+      - name: Download Joyeuse binary
         uses: actions/download-artifact@v4
         with:
-          name: encore-binary
+          name: joyeuse-binary
           path: artifacts
 
       - name: Prepare release assets
@@ -145,15 +145,15 @@ jobs:
         run: |
           VERSION=${{ needs.build.outputs.version }}
           cd artifacts
-          mv encore "encore-${VERSION}-arm"
-          sha256sum "encore-${VERSION}-arm" > "encore-${VERSION}-arm.sha256"
-          ARM_SIZE=$(du -h "encore-${VERSION}-arm" | cut -f1)
-          ARM_SHA=$(sha256sum "encore-${VERSION}-arm" | cut -d' ' -f1)
+          mv joyeuse "joyeuse-${VERSION}-arm"
+          sha256sum "joyeuse-${VERSION}-arm" > "joyeuse-${VERSION}-arm.sha256"
+          ARM_SIZE=$(du -h "joyeuse-${VERSION}-arm" | cut -f1)
+          ARM_SHA=$(sha256sum "joyeuse-${VERSION}-arm" | cut -d' ' -f1)
           {
             echo "arm_size=${ARM_SIZE}"
             echo "arm_sha=${ARM_SHA}"
           } >> "$GITHUB_OUTPUT"
-          ls -lh encore-*
+          ls -lh joyeuse-*
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
@@ -164,15 +164,15 @@ jobs:
 
             | File | Size | How to use |
             |------|------|------------|
-            | `encore-${{ needs.build.outputs.version }}-arm` | ${{ steps.assets.outputs.arm_size }} | Drop-in Encore binary — upload via the web dashboard Update tab, or stage as `/lsync/encore/encore_next` over SSH. |
+            | `joyeuse-${{ needs.build.outputs.version }}-arm` | ${{ steps.assets.outputs.arm_size }} | Drop-in Joyeuse binary — upload via the web dashboard Update tab, or stage as `/lsync/joyeuse/joyeuse_next` over SSH. |
 
             ## SHA256
             ```
-            ${{ steps.assets.outputs.arm_sha }}  encore-${{ needs.build.outputs.version }}-arm
+            ${{ steps.assets.outputs.arm_sha }}  joyeuse-${{ needs.build.outputs.version }}-arm
             ```
 
             ## Building a full firmware image
 
-            To produce a flashable `rootfs.squashfs` or `83_IMAGE` for a first-time USB flash, clone the repo and run `make firmware` against your own stock image. See the [build guide](docs/build-guide.md) and [flashing guide](docs/flashing.md). The project does not redistribute Harman's firmware; you provide the stock image and the build script merges the Encore overlay onto it locally.
+            To produce a flashable `rootfs.squashfs` or `83_IMAGE` for a first-time USB flash, clone the repo and run `make firmware` against your own stock image. See the [build guide](docs/build-guide.md) and [flashing guide](docs/flashing.md). The project does not redistribute Harman's firmware; you provide the stock image and the build script merges the Joyeuse overlay onto it locally.
           files: |
-            artifacts/encore-*
+            artifacts/joyeuse-*

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Flashing a constructed "83 image" via U-boot replaces all vendor services with **Encore** — a single statically-linked Rust binary that manages the device.
+Flashing a constructed "83 image" via U-boot replaces all vendor services with **Joyeuse** — a single statically-linked Rust binary that manages the device.
 
 Stock vendor components (kernel, bootloader, init, WiFi drivers) are preserved, for now.
 
@@ -25,7 +25,7 @@ Power on
       → start_ap.sh &             (backgrounded — always-on AP: Invoke-XXXX)
       → auto_wifi_firewall.sh &   (backgrounded — connect WiFi + activate firewall)
       → usb_gadget.sh &           (backgrounded — USB RNDIS gadget: usb0 at 10.55.55.1)
-      → encore_supervisor.sh      (foreground — watchdog + crash monitor + Encore launch)
+      → joyeuse_supervisor.sh      (foreground — watchdog + crash monitor + Joyeuse launch)
 ```
 
 ### Why Keep Stock Services?
@@ -34,18 +34,18 @@ Power on
 
 `run-podium.sh` is replaced with a no-op (`exec sleep 999999`) to satisfy init.rc's service entry without actually starting the Harman service orchestrator.
 
-## Encore Subsystems
+## Joyeuse Subsystems
 
-Encore is a single binary that handles all device functionality. Each subsystem implements an async `Subsystem` trait with independent lifecycle management. Vital subsystems auto-restart on crash.
+Joyeuse is a single binary that handles all device functionality. Each subsystem implements an async `Subsystem` trait with independent lifecycle management. Vital subsystems auto-restart on crash.
 
 | Subsystem | Purpose | Vital |
 |-----------|---------|-------|
 | `mcu/` | I2C hardware: MCU (0x36), IO Expander (0x20), DAC (0x4C), DSP SPI upload | no |
 | `audio/` | Direct ALSA PCM (48kHz S32_LE), lock-free mixer, resampler | yes |
-| `network/` | wpa_supplicant control, firewall, AP mode, mDNS (`encore.local`), NTP, DNS management, RPS | yes |
+| `network/` | wpa_supplicant control, firewall, AP mode, mDNS (`joyeuse.local`), NTP, DNS management, RPS | yes |
 | `web/` | Axum HTTPS server, REST API, WebSocket, embedded WASM dashboard | yes |
 | `watchdog.rs` | SoC `/dev/watchdog` (10s pet) — MCU has no watchdog | yes |
-| `spotify/` | Spotify Connect through Spotify Soloist: downloads and updates Soloist from Spotify, and supervises it with PulseAudio, a `parec` audio bridge into the mixer and its event trace, all in the Debian userspace at `/usr/lib/encore/soloist-root` | no |
+| `spotify/` | Spotify Connect through Spotify Soloist: downloads and updates Soloist from Spotify, and supervises it with PulseAudio, a `parec` audio bridge into the mixer and its event trace, all in the Debian userspace at `/usr/lib/joyeuse/soloist-root` | no |
 | `bluetooth/` | A2DP sink (aptX HD + aptX + SBC), raw kernel sockets (no BlueZ) | no |
 | `wyoming/` | Wyoming voice satellite (TCP port 10700) | no |
 | `homeassistant.rs` | MQTT bridge via rumqttc | no |
@@ -73,15 +73,15 @@ This relies on patched `g_ether`/RNDIS kernel modules (baked into the rootfs at 
 
 ### Crash Recovery
 
-The supervisor (`encore_supervisor.sh`) manages Encore's lifecycle:
+The supervisor (`joyeuse_supervisor.sh`) manages Joyeuse's lifecycle:
 
 1. Opens `/dev/watchdog` immediately (prevents reboot from prior crash)
 2. 5-second safety delay (SSH window for emergency disable)
-3. Releases watchdog to Encore (magic close)
+3. Releases watchdog to Joyeuse (magic close)
 4. Runs primary binary (staged OTA → dev binary → rootfs binary)
 5. If primary crashes fast (<5 min) → quarantine it, try fallback (rootfs binary)
 6. If fallback also crashes fast → **safe mode** (supervisor pets watchdog, device stays alive for AP SSH recovery)
-7. If Encore runs 5+ minutes → stable run, auto-restart on exit, promote staged OTA binary
+7. If Joyeuse runs 5+ minutes → stable run, auto-restart on exit, promote staged OTA binary
 
 Safe mode keeps the device accessible via SSH so you can upload a new binary or investigate logs.
 The AP is kept active for remote access.
@@ -91,19 +91,19 @@ The AP is kept active for remote access.
 | Mount Point | Filesystem | Purpose |
 |-------------|-----------|---------|
 | `/factory_setting` | yaffs2 | Factory calibration data (read-only in practice) |
-| `/lsync` | yaffs2 | User data: config, logs, WiFi credentials, Encore binary |
+| `/lsync` | yaffs2 | User data: config, logs, WiFi credentials, Joyeuse binary |
 | `/data` | tmpfs | Runtime data: Spotify cache, WiFi state |
 
-Configuration: `/lsync/encore/config.toml` (TOML format, read by Encore at startup).
+Configuration: `/lsync/joyeuse/config.toml` (TOML format, read by Joyeuse at startup).
 
 ## Firewall
 
-The firewall (`S01firewall` + Encore's `network/firewall.rs`) implements:
+The firewall (`S01firewall` + Joyeuse's `network/firewall.rs`) implements:
 - **Outbound**: ALLOW ALL — needed for Spotify CDN, MQTT broker, NTP
 - **Inbound**: DROP by default, ACCEPT from LAN ranges (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
 - **DHCP and mDNS**: Always allowed (Spotify Connect discovery)
 
-**Note**: The `iptables` binary is missing from the stock rootfs. Firewall rules in `S01firewall` and Encore's `firewall.rs` silently fail if iptables is not present. The device still benefits from having no listening services on non-LAN ports, but active packet filtering is not enforced without iptables.
+**Note**: The `iptables` binary is missing from the stock rootfs. Firewall rules in `S01firewall` and Joyeuse's `firewall.rs` silently fail if iptables is not present. The device still benefits from having no listening services on non-LAN ports, but active packet filtering is not enforced without iptables.
 
 ## REST API
 
@@ -124,7 +124,7 @@ rejected, and CORS is limited to that same allowlist.
 | `/api/crashes` | GET | All crash reports |
 | `/api/crashes/{subsystem}` | GET | Last crash for a subsystem |
 | `/api/wifi/scan` | GET | Trigger WiFi scan |
-| `/api/update` | POST | Upload Encore binary (staged to `/lsync/encore/encore_next`) |
+| `/api/update` | POST | Upload Joyeuse binary (staged to `/lsync/joyeuse/joyeuse_next`) |
 | `/api/firmware/flash` | POST | Upload SquashFS rootfs and flash to NAND |
 | `/api/reboot` | POST | Sync filesystems and reboot |
 | `/api/setup` | GET | Check setup mode status |
@@ -146,12 +146,12 @@ The WebSocket at `/api/ws` carries bidirectional messages:
   management, LED animations, WiFi config, EQ/DRC parameters, DSP register access,
   speaker group settings, group channel assignment, debug mode, subsystem restart
 
-Messages use JSON encoding. See `encore-common/src/protocol.rs` for the complete
+Messages use JSON encoding. See `joyeuse-common/src/protocol.rs` for the complete
 type definitions.
 
 ## WASM Dashboard
 
-The web dashboard is a single-page WASM application (`encore-wasm` crate) embedded in the Encore binary via `rust-embed`. It provides:
+The web dashboard is a single-page WASM application (`joyeuse-wasm` crate) embedded in the Joyeuse binary via `rust-embed`. It provides:
 
 - 8 tab pages: dashboard, assistant, spotify, audio, lights, bluetooth, speakers, network — the spotify, bluetooth, and speakers tabs are hidden when their subsystems are disabled in config. Setup is a separate full-screen mode (hides tab navigation) shown on first boot.
 - 7 gear-menu panels: config, health, crashes, logs, update, reboot, about
@@ -161,17 +161,17 @@ The web dashboard is a single-page WASM application (`encore-wasm` crate) embedd
 
 ## Wake Word Framework
 
-Encore includes a pluggable wake word detection framework in the `wakeword/` subsystem. It runs continuously on microphone input and triggers voice sessions when a wake word is detected.
+Joyeuse includes a pluggable wake word detection framework in the `wakeword/` subsystem. It runs continuously on microphone input and triggers voice sessions when a wake word is detected.
 
 ### WakeWordDetector Trait
 
-The detection engine is abstracted behind a `WakeWordDetector` trait that accepts 16 kHz mono S16 (signed 16-bit) audio samples and returns an optional detection result. Any engine that implements this trait can be plugged into Encore without modifying the subsystem wiring.
+The detection engine is abstracted behind a `WakeWordDetector` trait that accepts 16 kHz mono S16 (signed 16-bit) audio samples and returns an optional detection result. Any engine that implements this trait can be plugged into Joyeuse without modifying the subsystem wiring.
 
 `OwwDetector` (`wakeword/oww.rs`) runs openWakeWord models through tract, all configured words sharing one feature pipeline. The stub detector, which never triggers, stands in when no words are configured or their models fail to load. Between the detector and the voice session sits the `Arbiter`, which applies each word's refractory period and pairs "Hey Cortana" model hits with the DSP's own trigger. See [Wake Words](wakeword.md).
 
 ### Voice Session State Machine
 
-When a wake word is detected, Encore transitions through three states:
+When a wake word is detected, Joyeuse transitions through three states:
 
 ```
 Idle  -->  Active  -->  Responding  -->  Idle
@@ -199,11 +199,11 @@ To add a real wake word engine:
 
 ## Multi-Speaker Group Sync
 
-The `group/` subsystem enables synchronized audio playback across multiple Encore speakers on the same network. Speakers discover each other via mDNS, elect a leader, and stream audio from leader to followers with clock-synchronized playback.
+The `group/` subsystem enables synchronized audio playback across multiple Joyeuse speakers on the same network. Speakers discover each other via mDNS, elect a leader, and stream audio from leader to followers with clock-synchronized playback.
 
 ### Discovery
 
-Speakers advertise and browse for `_encore-group._tcp.local.` mDNS services. TXT records carry the peer ID, group name, and channel assignment. The mDNS responder parses response packets for PTR, SRV, TXT, and A/AAAA records, with DNS name compression (0xC0 pointer) support. Active PTR queries are sent every 30 seconds. Speakers filter out their own advertisements.
+Speakers advertise and browse for `_joyeuse-group._tcp.local.` mDNS services. TXT records carry the peer ID, group name, and channel assignment. The mDNS responder parses response packets for PTR, SRV, TXT, and A/AAAA records, with DNS name compression (0xC0 pointer) support. Active PTR queries are sent every 30 seconds. Speakers filter out their own advertisements.
 
 For cross-subnet discovery (where mDNS doesn't reach), static bootstrap peers can be listed in `config.toml` under `[group] peers = ["ip:port", ...]`. These are reconnected automatically using a gossip protocol that propagates peer lists.
 

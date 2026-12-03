@@ -3,8 +3,8 @@
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
 
-DEVICE_IP="${1:-$ENCORE_DEVICE_IP}"
-SSH="sshpass -p $ENCORE_SSH_PASS ssh $ENCORE_SSH_OPTS root@$DEVICE_IP"
+DEVICE_IP="${1:-$JOYEUSE_DEVICE_IP}"
+SSH="sshpass -p $JOYEUSE_SSH_PASS ssh $JOYEUSE_SSH_OPTS root@$DEVICE_IP"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # This folder as WSL sees it: Git Bash says /g/..., WSL says /mnt/g/... (already right inside WSL).
 WSL_SCRIPT_DIR="$(printf '%s' "$SCRIPT_DIR" | sed -E 's#^/([a-zA-Z])/#/mnt/\L\1/#')"
@@ -13,7 +13,7 @@ echo "=== Deploying DSP init proxy ==="
 
 # Upload script (strip CRLF)
 wsl.exe -d Ubuntu -e bash -c "
-  SSH='sshpass -p $ENCORE_SSH_PASS ssh $ENCORE_SSH_OPTS root@${DEVICE_IP}'
+  SSH='sshpass -p $JOYEUSE_SSH_PASS ssh $JOYEUSE_SSH_OPTS root@${DEVICE_IP}'
   \$SSH 'mkdir -p /lsync/scripts'
   sed 's/\r\$//' '${WSL_SCRIPT_DIR}/dsp_init_stock.py' | \$SSH 'cat > /lsync/scripts/dsp_init_stock.py'
   \$SSH 'chmod +x /lsync/scripts/dsp_init_stock.py'
@@ -24,7 +24,7 @@ wsl.exe -d Ubuntu -e bash -c "
 echo ""
 echo "=== Deployed ==="
 echo "To run:"
-echo "  1. Disable Encore: ssh root@$DEVICE_IP 'touch /lsync/encore/disabled && sync && reboot'"
+echo "  1. Disable Joyeuse: ssh root@$DEVICE_IP 'touch /lsync/joyeuse/disabled && sync && reboot'"
 echo "  2. Wait for reboot, reconnect"
 echo "  3. Run: ssh root@$DEVICE_IP '/lsync/scripts/py dsp_init_stock.py'"
 echo "  4. Or just dump registers: ssh root@$DEVICE_IP '/lsync/scripts/py dsp_init_stock.py --dump'"

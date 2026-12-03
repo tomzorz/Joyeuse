@@ -54,7 +54,7 @@ The legal basis for this work:
 - Other jurisdictions have equivalent interoperability provisions (for example,
   EU Directive 2009/24/EC, Article 6).
 
-No stock source code or binary code has been copied into Encore. Encore is original Rust
+No stock source code or binary code has been copied into Joyeuse. Joyeuse is original Rust
 code that reimplements the documented interfaces. Protocols, register maps, and interface
 facts are not subject to copyright. The stock firmware, the DSP firmware, the MCU firmware,
 and the decompilation outputs used during research are **not** distributed in this
@@ -76,7 +76,7 @@ repository.
 
 ## Project License and Contributions
 
-Encore is released under the [GNU General Public License](LICENSE), version 3 or (at your
+Joyeuse is released under the [GNU General Public License](LICENSE), version 3 or (at your
 option) any later version. Documentation in `docs/` is licensed under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
@@ -88,9 +88,12 @@ option) any later version. Documentation in `docs/` is licensed under
   [Disclaimer](#disclaimer)).
 - Contributions containing proprietary code, code obtained under NDA, or code under
   GPL-incompatible licenses are not accepted.
-- "Encore" as used by this firmware project is an unregistered trademark of its
+- "Joyeuse" as used by this firmware project is an unregistered trademark of its
   contributors. Forks are welcome under the GPL, but should not use the name in a way that
   implies endorsement or affiliation.
+- "Encore" is the name of the upstream project Joyeuse is forked from, and belongs to its
+  contributors. Joyeuse uses it only to say where it comes from; Encore's author has not
+  endorsed Joyeuse.
 
 ## Vendor Software
 
@@ -105,8 +108,8 @@ and contact information.
 
 ## GPL Components and Source Availability
 
-Encore's own code is GPL-3.0-or-later, and its source is this repository. The repository
-also carries one set of compiled files that are not Encore's own code:
+Joyeuse's own code is GPL-3.0-or-later, and its source is this repository. The repository
+also carries one set of compiled files that are not Joyeuse's own code:
 
 | Files | License | What they are |
 |-------|---------|---------------|
@@ -138,13 +141,13 @@ taken from your own copy of the vendor image. This project does not distribute t
 share a built image, you are distributing them yourself, including their GPL source
 obligations.
 
-**The Soloist userspace.** A firmware image you build also contains a minimal Debian 13 (trixie) armhf userspace at `/usr/lib/encore/soloist-root`, which `scripts/build/build_soloist_root.sh` makes from Debian's own binary packages, unchanged except for files left out. Its main parts are the GNU C Library (LGPL-2.1-or-later), PulseAudio (LGPL-2.1-or-later), curl (curl license) and the CA certificates (MPL-2.0). Each package's copyright file stays in the tree under `usr/share/doc/`, and `usr/share/encore/soloist-root.packages` lists every package and version that went in; the corresponding source for each is in Debian's archive under that version (sources.debian.org, snapshot.debian.org). This repository holds only the script. As with the vendor parts, if you share a built image, you distribute these packages yourself, with their source obligations.
+**The Soloist userspace.** A firmware image you build also contains a minimal Debian 13 (trixie) armhf userspace at `/usr/lib/joyeuse/soloist-root`, which `scripts/build/build_soloist_root.sh` makes from Debian's own binary packages, unchanged except for files left out. Its main parts are the GNU C Library (LGPL-2.1-or-later), PulseAudio (LGPL-2.1-or-later), curl (curl license) and the CA certificates (MPL-2.0). Each package's copyright file stays in the tree under `usr/share/doc/`, and `usr/share/joyeuse/soloist-root.packages` lists every package and version that went in; the corresponding source for each is in Debian's archive under that version (sources.debian.org, snapshot.debian.org). This repository holds only the script. As with the vendor parts, if you share a built image, you distribute these packages yourself, with their source obligations.
 
 **Spotify Soloist** is Spotify's proprietary software and its terms forbid redistributing it. It is not part of this repository or of any firmware image: each speaker downloads it from Spotify, and using it is subject to Spotify's terms.
 
 ## Third-Party Software
 
-Encore incorporates or depends on the following open-source projects:
+Joyeuse incorporates or depends on the following open-source projects:
 
 | Project | License | Purpose |
 |---------|---------|---------|
@@ -160,10 +163,10 @@ Encore incorporates or depends on the following open-source projects:
 | [tracing](https://github.com/tokio-rs/tracing) | MIT | Structured logging |
 | [libfreeaptx](https://github.com/regularhunter/libfreeaptx) | LGPL-2.1-or-later | aptX / aptX HD Bluetooth codec decoder (vendored, statically linked) |
 | [libsbc](https://github.com/google/libsbc) | Apache-2.0 | SBC Bluetooth codec decoder (vendored, statically linked) |
-| [Inter](https://github.com/rsms/inter) (Regular, Medium) | SIL OFL 1.1 | Dashboard font, embedded in the firmware and served with the dashboard. License text: `encore/web/fonts/OFL.txt` |
+| [Inter](https://github.com/rsms/inter) (Regular, Medium) | SIL OFL 1.1 | Dashboard font, embedded in the firmware and served with the dashboard. License text: `joyeuse/web/fonts/OFL.txt` |
 
-The complete Rust dependency list with pinned versions is in `encore/Cargo.toml`. Vendored
-C sources for the Bluetooth codecs are in `encore/crates/encore-firmware/csrc/` with their
+The complete Rust dependency list with pinned versions is in `joyeuse/Cargo.toml`. Vendored
+C sources for the Bluetooth codecs are in `joyeuse/crates/joyeuse-firmware/csrc/` with their
 upstream license files preserved alongside the code.
 
 ## Contact

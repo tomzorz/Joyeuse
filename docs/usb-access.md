@@ -34,10 +34,10 @@ recovery channel when WiFi or the access point is unavailable.
    If you are on an untrusted network, change the password with `passwd` after logging in.
    It is the same on every device by default.
 
-   To log in with a key, append your public key (RSA or ECDSA; this Dropbear predates Ed25519) to `/lsync/encore/ssh/authorized_keys`. Root's `~/.ssh` points there, so the keys survive firmware updates; a factory reset removes them. Over the cable that is one command:
+   To log in with a key, append your public key (RSA or ECDSA; this Dropbear predates Ed25519) to `/lsync/joyeuse/ssh/authorized_keys`. Root's `~/.ssh` points there, so the keys survive firmware updates; a factory reset removes them. Over the cable that is one command:
 
    ```bash
-   ssh root@10.55.55.1 'cat >> /lsync/encore/ssh/authorized_keys && chmod 600 /lsync/encore/ssh/authorized_keys' < ~/.ssh/id_ecdsa.pub
+   ssh root@10.55.55.1 'cat >> /lsync/joyeuse/ssh/authorized_keys && chmod 600 /lsync/joyeuse/ssh/authorized_keys' < ~/.ssh/id_ecdsa.pub
    ```
 
    An RSA key also needs `-o PubkeyAcceptedKeyTypes=+ssh-rsa` on every login, because this Dropbear signs RSA with SHA-1 only, which current OpenSSH turns off by default. An ECDSA key needs nothing extra.

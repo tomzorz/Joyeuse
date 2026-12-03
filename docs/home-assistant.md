@@ -1,41 +1,41 @@
 # Home Assistant Integration
 
-> **Experimental:** this integration is an early proof of concept, like much of Encore.
+> **Experimental:** this integration is an early proof of concept, like much of Joyeuse.
 > The MQTT auto-discovery and entities have been tested against a live Home Assistant
 > instance with a single speaker. The group-related entities (group switch, role and
 > peer sensors, group volume) have not been tested, and the Wyoming voice satellite has
 > not been validated end-to-end. Bug reports and testing feedback are welcome.
 
-The Encore integrates with Home Assistant via MQTT auto-discovery and the Wyoming voice protocol.
+Joyeuse integrates with Home Assistant via MQTT auto-discovery and the Wyoming voice protocol.
 
 ## Prerequisites
 
 - MQTT broker running (Mosquitto add-on or external)
 - MQTT integration configured in Home Assistant
-- Encore on the same network as your HA instance
+- Joyeuse on the same network as your HA instance
 
 ## Setup
 
-1. Open the Encore web dashboard (http://device-ip)
+1. Open the Joyeuse web dashboard (http://device-ip)
 2. Go to Settings
 3. Enter your MQTT broker IP address
 4. Click Save — the HA bridge restarts automatically
 
 ## Auto-Discovered Entities
 
-Encore's MQTT bridge registers entities via MQTT Discovery. These appear automatically in Home Assistant:
+Joyeuse's MQTT bridge registers entities via MQTT Discovery. These appear automatically in Home Assistant:
 
 | Entity | Type | Description |
 |--------|------|-------------|
-| `light.encore_led_ring` | Light | RGB LED ring with color + effects |
-| `number.encore_volume` | Number | Volume 0-100 |
-| `sensor.encore_cpu_usage` | Sensor | CPU usage percentage |
-| `sensor.encore_memory_usage` | Sensor | Memory usage percentage |
-| `sensor.encore_wifi_signal` | Sensor | WiFi signal strength (dBm) |
-| `switch.encore_group` | Switch | Toggle group mode on/off |
-| `sensor.encore_group_role` | Sensor | Shows leader/follower/standalone state |
-| `sensor.encore_group_peers` | Sensor | Connected peer count |
-| `number.encore_group_volume` | Number | Volume control for group audio |
+| `light.joyeuse_led_ring` | Light | RGB LED ring with color + effects |
+| `number.joyeuse_volume` | Number | Volume 0-100 |
+| `sensor.joyeuse_cpu_usage` | Sensor | CPU usage percentage |
+| `sensor.joyeuse_memory_usage` | Sensor | Memory usage percentage |
+| `sensor.joyeuse_wifi_signal` | Sensor | WiFi signal strength (dBm) |
+| `switch.joyeuse_group` | Switch | Toggle group mode on/off |
+| `sensor.joyeuse_group_role` | Sensor | Shows leader/follower/standalone state |
+| `sensor.joyeuse_group_peers` | Sensor | Connected peer count |
+| `number.joyeuse_group_volume` | Number | Volume control for group audio |
 
 ## Template Media Player
 
@@ -49,7 +49,7 @@ Copy the relevant sections into your HA `configuration.yaml`.
 
 ## Wyoming Voice Satellite
 
-The Encore runs a Wyoming protocol satellite on port 10700, enabling voice assistant pipelines through Home Assistant.
+Joyeuse runs a Wyoming protocol satellite on port 10700, enabling voice assistant pipelines through Home Assistant.
 
 ### Setup
 
@@ -71,22 +71,22 @@ For advanced use or custom automations:
 
 | Topic | Direction | Description |
 |-------|-----------|-------------|
-| `encore/status` | → HA | Online/offline availability |
-| `encore/light/ring/set` | ← HA | LED ring control (JSON: state, color, brightness, effect) |
-| `encore/light/ring/state` | → HA | Current LED state |
-| `encore/number/volume/set` | ← HA | Volume control (integer 0-100) |
-| `encore/number/volume/state` | → HA | Current volume |
-| `encore/select/effect/set` | ← HA | LED effect selection |
-| `encore/media/command` | ← HA | Playback commands (JSON: play, pause, next, previous) |
-| `encore/sensor/cpu/state` | → HA | CPU usage percentage |
-| `encore/sensor/memory/state` | → HA | Memory usage percentage |
-| `encore/sensor/wifi/state` | → HA | WiFi signal strength (dBm) |
-| `encore/switch/group/set` | ← HA | Group mode on/off control |
-| `encore/switch/group/state` | → HA | Group mode state |
-| `encore/sensor/group_role/state` | → HA | Leader/follower/standalone role |
-| `encore/sensor/group_peers/state` | → HA | Connected peer count |
-| `encore/number/group_volume/set` | ← HA | Group volume control (0-100) |
-| `encore/number/group_volume/state` | → HA | Current group volume |
+| `joyeuse/status` | → HA | Online/offline availability |
+| `joyeuse/light/ring/set` | ← HA | LED ring control (JSON: state, color, brightness, effect) |
+| `joyeuse/light/ring/state` | → HA | Current LED state |
+| `joyeuse/number/volume/set` | ← HA | Volume control (integer 0-100) |
+| `joyeuse/number/volume/state` | → HA | Current volume |
+| `joyeuse/select/effect/set` | ← HA | LED effect selection |
+| `joyeuse/media/command` | ← HA | Playback commands (JSON: play, pause, next, previous) |
+| `joyeuse/sensor/cpu/state` | → HA | CPU usage percentage |
+| `joyeuse/sensor/memory/state` | → HA | Memory usage percentage |
+| `joyeuse/sensor/wifi/state` | → HA | WiFi signal strength (dBm) |
+| `joyeuse/switch/group/set` | ← HA | Group mode on/off control |
+| `joyeuse/switch/group/state` | → HA | Group mode state |
+| `joyeuse/sensor/group_role/state` | → HA | Leader/follower/standalone role |
+| `joyeuse/sensor/group_peers/state` | → HA | Connected peer count |
+| `joyeuse/number/group_volume/set` | ← HA | Group volume control (0-100) |
+| `joyeuse/number/group_volume/state` | → HA | Current group volume |
 
 ## Example Automations
 

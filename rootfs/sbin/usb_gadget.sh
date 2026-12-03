@@ -3,7 +3,7 @@
 # over the USB cable (10.55.55.1), independent of WiFi.
 #
 # Launched in the BACKGROUND from mount_partition.sh. Every step is non-fatal: if
-# anything here fails the device still boots normally (Encore + WiFi recovery), so a
+# anything here fails the device still boots normally (Joyeuse + WiFi recovery), so a
 # bad gadget bring-up can never brick the boot.
 #
 # Modules: prefer the rootfs-baked /usr/lib/usbgadget (read-only, always present),
@@ -22,7 +22,7 @@ log(){ echo "[$(cut -d' ' -f1 /proc/uptime 2>/dev/null)] $*" >> "$LOG" 2>/dev/nu
 # instead of an APIPA "unidentified network". DHCP-only (port=0, no DNS), and
 # crucially NO default route (option 3 empty) and NO DNS server (option 6 empty)
 # -- the PC keeps its real internet (e.g. phone tether); this link is device-only.
-# Reuses the stock dnsmasq the AP already uses; independent of Encore so it still
+# Reuses the stock dnsmasq the AP already uses; independent of Joyeuse so it still
 # works in SSH-recovery mode. The monitor restarts it across a stack reload.
 start_usb_dhcp(){
   DNSMASQ=/usr/bin/dnsmasq; [ -x "$DNSMASQ" ] || DNSMASQ=/bin/dnsmasq

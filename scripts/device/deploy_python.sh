@@ -11,8 +11,8 @@
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
 
-DEVICE_IP="${1:-$ENCORE_DEVICE_IP}"
-SSH="sshpass -p $ENCORE_SSH_PASS ssh $ENCORE_SSH_OPTS root@$DEVICE_IP"
+DEVICE_IP="${1:-$JOYEUSE_DEVICE_IP}"
+SSH="sshpass -p $JOYEUSE_SSH_PASS ssh $JOYEUSE_SSH_OPTS root@$DEVICE_IP"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # Use home dir for build work (WSL /tmp is only 32MB tmpfs)

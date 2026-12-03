@@ -46,8 +46,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            encore/target
-          key: ${{ runner.os }}-cargo-test-${{ hashFiles('encore/Cargo.lock') }}
+            joyeuse/target
+          key: ${{ runner.os }}-cargo-test-${{ hashFiles('joyeuse/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-test-
 
       - name: Run tests
@@ -59,7 +59,7 @@ jobs:
   app:
     name: Desktop app
     runs-on: ubuntu-latest
-    # The Test job skips encore-app because Tauri needs system packages. This job
+    # The Test job skips joyeuse-app because Tauri needs system packages. This job
     # installs them and runs clippy on the app, so a dependency update that breaks
     # the desktop build fails CI instead of reaching main.
     steps:
@@ -83,14 +83,14 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            encore/target
-          key: ${{ runner.os }}-cargo-app-${{ hashFiles('encore/Cargo.lock') }}
+            joyeuse/target
+          key: ${{ runner.os }}-cargo-app-${{ hashFiles('joyeuse/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-app-
 
       # The app embeds build/app-dist when it compiles. A placeholder page is
       # enough for clippy and skips building the WASM dashboard.
       - name: Create placeholder frontend
-        run: mkdir -p build/app-dist && echo '<!doctype html><title>Encore</title>' > build/app-dist/index.html
+        run: mkdir -p build/app-dist && echo '<!doctype html><title>Joyeuse</title>' > build/app-dist/index.html
 
       - name: Clippy (desktop app)
         run: make lint-app
@@ -129,21 +129,21 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            encore/target
-          key: ${{ runner.os }}-cargo-build-${{ hashFiles('encore/Cargo.lock') }}
+            joyeuse/target
+          key: ${{ runner.os }}-cargo-build-${{ hashFiles('joyeuse/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-build-
 
-      - name: Build Encore
-        run: make encore
+      - name: Build Joyeuse
+        run: make joyeuse
 
       - name: Show binary size
-        run: ls -lh build/encore
+        run: ls -lh build/joyeuse
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4
         with:
-          name: encore-arm
-          path: build/encore
+          name: joyeuse-arm
+          path: build/joyeuse
 
   firmware:
     name: Build firmware image
@@ -152,14 +152,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download Encore binary
+      - name: Download Joyeuse binary
         uses: actions/download-artifact@v4
         with:
-          name: encore-arm
+          name: joyeuse-arm
           path: build
 
       - name: Make binary executable
-        run: chmod 755 build/encore
+        run: chmod 755 build/joyeuse
 
       - name: Cache stock firmware image
         id: cache-stock
@@ -226,4 +226,4 @@ jobs:
         run: cargo install cargo-audit --locked
 
       - name: Audit dependencies
-        run: cd encore && cargo audit
+        run: cd joyeuse && cargo audit

@@ -6,7 +6,7 @@ End-to-end instructions for building custom Harman Kardon Invoke firmware from s
 
 - **Linux** (native Ubuntu 22.04+, or WSL2 on Windows)
 - If using WSL: not docker-desktop — check with `wsl -l -v`
-- **Rust nightly** — version pinned in `encore/rust-toolchain.toml`
+- **Rust nightly** — version pinned in `joyeuse/rust-toolchain.toml`
 - **cargo-zigbuild** — ARM cross-compilation
 - **wasm-pack** — compiles the WASM dashboard
 - **USB-A to USB Mini-B cable** for initial flashing
@@ -58,7 +58,7 @@ cargo install wasm-pack
 cargo install tauri-cli@^2
 ```
 
-The Rust toolchain version and targets are pinned in `encore/rust-toolchain.toml` — rustup will install them automatically on first build.
+The Rust toolchain version and targets are pinned in `joyeuse/rust-toolchain.toml` — rustup will install them automatically on first build.
 
 ## Step 1: Obtain Stock Firmware
 
@@ -72,23 +72,23 @@ This downloads Harman's final public OTA2 package from archive.org, extracts the
 83_IMAGE, and writes it to `firmware/83_IMAGE_stock`. The download is verified by size
 (69,481,562 bytes) and SHA256, and the step is skipped if a valid image is already present.
 
-## Step 2: Build Encore
+## Step 2: Build Joyeuse
 
 ```bash
-make encore
+make joyeuse
 ```
 
 This builds both the WASM web dashboard and the ARM binary:
-1. `wasm-pack` compiles `encore-wasm` to WebAssembly
-2. `cargo-zigbuild` cross-compiles `encore-firmware` for `armv7-unknown-linux-musleabihf`
+1. `wasm-pack` compiles `joyeuse-wasm` to WebAssembly
+2. `cargo-zigbuild` cross-compiles `joyeuse-firmware` for `armv7-unknown-linux-musleabihf`
 
 The binary is statically linked against musl libc — no shared library dependencies on the device.
 
-Output: `build/encore` (stripped, statically linked)
+Output: `build/joyeuse` (stripped, statically linked)
 
 ## Step 2b: Build Desktop/Mobile App (Optional)
 
-The Encore app wraps the WASM dashboard in a native app via Tauri v2. This step is optional — the speaker's built-in web server serves the same dashboard.
+The Joyeuse app wraps the WASM dashboard in a native app via Tauri v2. This step is optional — the speaker's built-in web server serves the same dashboard.
 
 ### Desktop (Windows)
 
@@ -112,7 +112,7 @@ Requires Android SDK and NDK. Follow the [Tauri v2 Android prerequisites](https:
 make app-android
 ```
 
-Output: `build/android/Encore.apk` (signed with a debug keystore).
+Output: `build/android/Joyeuse.apk` (signed with a debug keystore).
 
 For development:
 
@@ -131,7 +131,7 @@ make firmware
 This runs in WSL and:
 1. Extracts the stock rootfs from 83_IMAGE
 2. Removes Cortana, Microsoft services, and bloat (~45MB stripped)
-3. Copies the rootfs overlay (Encore binary, init scripts, web UI)
+3. Copies the rootfs overlay (Joyeuse binary, init scripts, web UI)
 4. Adds the Soloist userspace: `scripts/build/build_soloist_root.sh` makes a minimal Debian 13 armhf tree (glibc, PulseAudio, curl, CA certificates, about 33 MB) with mmdebstrap, which needs network access to deb.debian.org. It is cached in the work directory and rebuilt only when that script changes. Spotify Soloist itself is never in the image; the speaker downloads it.
 5. Builds a new SquashFS (must fit in 84.8MB NAND partition)
 6. Packages it into 83_IMAGE with correct CRC32
@@ -147,16 +147,16 @@ Output:
 | | |
 |---|---|
 | What it is | `cert.pem` (a self-signed certificate) and `key.pem` (its private key), both PEM files |
-| Where the build keeps it | `build/tls/cert.pem` and `build/tls/key.pem`, next to the compiled `build/encore` |
-| Where it ends up on the speaker | `/usr/share/encore/tls/cert.pem` and `key.pem` (read-only) |
+| Where the build keeps it | `build/tls/cert.pem` and `build/tls/key.pem`, next to the compiled `build/joyeuse` |
+| Where it ends up on the speaker | `/usr/share/joyeuse/tls/cert.pem` and `key.pem` (read-only) |
 | What creates it | `scripts/build/gen_tls_fallback.sh`, run by `make firmware` or by `make tls` |
 
 Things worth knowing:
 
-- The key is made on your machine and belongs to your builds only. It is not in the repository, it is not compiled into the Encore binary, and it is not part of any published release.
+- The key is made on your machine and belongs to your builds only. It is not in the repository, it is not compiled into the Joyeuse binary, and it is not part of any published release.
 - Existing files are never overwritten. To use your own certificate, put `cert.pem` and `key.pem` in `build/tls/` before you run `make firmware`. The script checks that the key belongs to the certificate and stops if it does not. The certificate should cover the names and addresses you browse to.
 - The firmware loads the files when it starts, not when it is compiled. It checks that the key belongs to the certificate (for key files in the common PKCS#8 layout) and ignores a pair that is missing, unreadable, or does not match.
-- If there is no usable pair (for example you updated only the Encore binary over the air on an older image), the web server makes a throwaway certificate in memory each time it starts. The dashboard still comes up, and nothing is written to disk.
+- If there is no usable pair (for example you updated only the Joyeuse binary over the air on an older image), the web server makes a throwaway certificate in memory each time it starts. The dashboard still comes up, and nothing is written to disk.
 - Browsers do not trust any of these certificates. Install the speaker's own CA from `/ca.crt` to get a trusted connection.
 - `make clean` removes `build/`, including the pair. The next `make firmware` creates a new one.
 - Never commit `build/tls/key.pem`. The repository ignores `*.pem` and `*.key`, and `make verify` fails if a private key is tracked.
@@ -172,24 +172,24 @@ See [Flashing Guide](flashing.md) for all deployment methods — USB boot (first
 The fastest loop is a binary-only update, with no firmware rebuild:
 
 ```bash
-make encore
+make joyeuse
 ```
 
-Then deploy `build/encore` to the device by either:
+Then deploy `build/joyeuse` to the device by either:
 
 1. **Web UI** (recommended): upload the binary in the dashboard's Update tab. It is staged
-   as `/lsync/encore/encore_next` and promoted on the next boot.
+   as `/lsync/joyeuse/joyeuse_next` and promoted on the next boot.
 2. **SSH**: stage it manually, then reboot:
    ```bash
-   cat build/encore | ssh root@<device-ip> 'cat > /run/encore_next'
-   ssh root@<device-ip> 'cp /run/encore_next /lsync/encore/encore_next && sync && reboot'
+   cat build/joyeuse | ssh root@<device-ip> 'cat > /run/joyeuse_next'
+   ssh root@<device-ip> 'cp /run/joyeuse_next /lsync/joyeuse/joyeuse_next && sync && reboot'
    ```
    (Upload to `/run` first; writing directly into `/lsync` over SSH can silently truncate.)
 
 The supervisor promotes a staged binary only after it runs stably, and falls back to the
 previous binary if it crashes at boot, so a bad build costs you one reboot, not a reflash.
 
-**Do not `kill` the running Encore process to restart it.** A dirty kill leaves WiFi, the
+**Do not `kill` the running Joyeuse process to restart it.** A dirty kill leaves WiFi, the
 DSP, and the watchdog in undefined states and can require a USB reflash. Always deploy via
 staging + reboot and let the supervisor manage the process.
 
@@ -237,17 +237,17 @@ For values only you know are private, such as your own WiFi name, put one patter
 
 Edit files under `rootfs/`. The build script copies the entire overlay tree onto the stock rootfs:
 
-- `rootfs/usr/bin/` — Encore binary, helper scripts
+- `rootfs/usr/bin/` — Joyeuse binary, helper scripts
 - `rootfs/etc/init.d/` — Boot-time init scripts (S00, S01, S02)
 - `rootfs/sbin/` — System scripts (WiFi, AP, mount_partition, supervisor)
 
 ### Boot Sequence
 
-`mount_partition.sh` is the main entry point called by stock init. It launches Encore via the supervisor. See [architecture.md](architecture.md) for details.
+`mount_partition.sh` is the main entry point called by stock init. It launches Joyeuse via the supervisor. See [architecture.md](architecture.md) for details.
 
 ### Building the USB Gadget Kernel Modules
 
-The USB network gadget (RNDIS over the Mini-B port, the device at 10.55.55.1) needs patched `g_ether`/RNDIS kernel modules. They are built separately from Encore. The compiled `.ko` files are checked in under `rootfs/usr/lib/usbgadget/` and the firmware build installs them from there, so you only need to rebuild them if you change the gadget patches.
+The USB network gadget (RNDIS over the Mini-B port, the device at 10.55.55.1) needs patched `g_ether`/RNDIS kernel modules. They are built separately from Joyeuse. The compiled `.ko` files are checked in under `rootfs/usr/lib/usbgadget/` and the firmware build installs them from there, so you only need to rebuild them if you change the gadget patches.
 
 These modules are GPL-2.0 kernel code. [LEGAL.md](../LEGAL.md#gpl-components-and-source-availability) says where the source for them is.
 

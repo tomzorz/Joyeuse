@@ -2,9 +2,9 @@
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
 
-DEVICE_IP="${1:-$ENCORE_DEVICE_IP}"
-SSH="sshpass -p $ENCORE_SSH_PASS ssh $ENCORE_SSH_OPTS root@$DEVICE_IP"
-SCP="$ENCORE_SCP"
+DEVICE_IP="${1:-$JOYEUSE_DEVICE_IP}"
+SSH="sshpass -p $JOYEUSE_SSH_PASS ssh $JOYEUSE_SSH_OPTS root@$DEVICE_IP"
+SCP="$JOYEUSE_SCP"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 echo "=== Uploading i2c_init.py to device ==="
