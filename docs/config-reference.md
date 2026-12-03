@@ -48,12 +48,6 @@ bands = []
 
 [spotify]
 enabled = true
-bitrate = "320"
-gapless = true
-normalisation = false
-normalisation_type = "auto"
-normalisation_pregain_db = 0.0
-# cache_path is unset by default
 
 [bluetooth]
 enabled = true
@@ -231,19 +225,13 @@ across reboots.
 
 ### `[spotify]`
 
-Spotify Connect integration via librespot.
+Spotify Connect through Spotify Soloist, which the speaker downloads from Spotify.
 
-| Field                      | Type           | Default   | Description |
-|----------------------------|----------------|-----------|-------------|
-| `enabled`                  | bool           | `true`    | Enable Spotify Connect. Device appears in Spotify app when enabled. |
-| `cache_path`               | string or null | *unset*   | Directory for cached Spotify audio files. `null`/omitted = no caching. |
-| `bitrate`                  | string         | `"320"`   | Audio bitrate: `"96"`, `"160"`, or `"320"` (kbps). |
-| `gapless`                  | bool           | `true`    | Enable gapless playback between tracks. |
-| `normalisation`            | bool           | `false`   | Enable volume normalization (ReplayGain). |
-| `normalisation_type`       | string         | `"auto"`  | Normalization mode: `"auto"`, `"album"`, or `"track"`. |
-| `normalisation_pregain_db` | f32            | `0.0`     | Pre-gain offset in dB applied before normalization. |
+| Field     | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `enabled` | bool | `true`  | Enable Spotify Connect. Device appears in Spotify app when enabled. |
 
-Some Spotify changes require a reboot. Disabling Spotify removes the Spotify tab from the dashboard.
+Soloist streams at the quality the account allows and has no bitrate or normalisation settings, so the librespot-era keys (`bitrate`, `gapless`, `normalisation`, `normalisation_type`, `normalisation_pregain_db`, `cache_path`) are ignored if an older file still has them. The Soloist API key is not in this file: it lives in Soloist's own store under `/lsync/encore/soloist/data`, set from the dashboard or `POST /api/spotify/key`, and a factory reset removes it. Disabling Spotify removes the Spotify tab from the dashboard.
 
 ---
 

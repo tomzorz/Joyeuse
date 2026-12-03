@@ -17,7 +17,6 @@ use encore_common::protocol::{ClientMsg, SpotifyAction};
 
 thread_local! {
     static POSITION_TIMER: RefCell<Option<i32>> = const { RefCell::new(None) };
-    static SETTINGS_LOADED: RefCell<bool> = const { RefCell::new(false) };
     static LAST_COVER_URL: RefCell<String> = const { RefCell::new(String::new()) };
     static VOL_DRAGGING: RefCell<bool> = const { RefCell::new(false) };
 }
@@ -183,28 +182,6 @@ fn get_input_value(id: &str) -> Option<String> {
     })
 }
 
-fn get_checkbox_checked(id: &str) -> bool {
-    dom::get_el(id)
-        .and_then(|el| {
-            js_sys::Reflect::get(&el, &"checked".into())
-                .ok()
-                .and_then(|v| v.as_bool())
-        })
-        .unwrap_or(false)
-}
-
-fn set_select_value(id: &str, val: &str) {
-    if let Some(el) = dom::get_el(id) {
-        let _ = js_sys::Reflect::set(&el, &"value".into(), &val.into());
-    }
-}
-
-fn set_checkbox_checked(id: &str, checked: bool) {
-    if let Some(el) = dom::get_el(id) {
-        let _ = js_sys::Reflect::set(&el, &"checked".into(), &checked.into());
-    }
-}
-
 fn set_text_if_changed(id: &str, text: &str) {
     if let Some(el) = dom::get_el(id) {
         if el.text_content().as_deref() != Some(text) {
@@ -237,7 +214,6 @@ const ICON_REPEAT_ONE: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="cu
 
 pub fn render(container: &web_sys::Element) {
     stop_position_timer();
-    SETTINGS_LOADED.with(|s| *s.borrow_mut() = false);
     LAST_COVER_URL.with(|s| s.borrow_mut().clear());
     VOL_DRAGGING.with(|d| *d.borrow_mut() = false);
     // spotify::render is reused by Stage; park any stale bloom loop from a prior
@@ -506,88 +482,43 @@ pub fn render(container: &web_sys::Element) {
     dom::set_style(&settings, "padding-top", "12px");
     dom::set_style(&settings, "margin-top", "12px");
 
-    // Bitrate
-    let bitrate_row = setting_row("Bitrate");
-    let bitrate_sel = dom::create_el("select");
-    bitrate_sel.set_id("sp-cfg-bitrate");
-    dom::set_class(&bitrate_sel, "input");
-    dom::set_style(&bitrate_sel, "width", "120px");
-    for (val, label) in &[("96", "96 kbps"), ("160", "160 kbps"), ("320", "320 kbps")] {
-        let o = dom::create_el("option");
-        dom::set_attr(&o, "value", val);
-        dom::set_text(&o, label);
-        dom::append(&bitrate_sel, &o);
-    }
-    dom::append(&bitrate_row, &bitrate_sel);
-    dom::append(&settings, &bitrate_row);
+    // Soloist (Spotify's own Connect client): its state and build
+    let state_row = setting_row("Status");
+    let state_text = dom::create_div();
+    state_text.set_id("sp-engine-state");
+    dom::set_class(&state_text, "text-muted text-sm");
+    dom::set_style(&state_text, "text-align", "right");
+    dom::append(&state_row, &state_text);
+    dom::append(&settings, &state_row);
 
-    // Gapless
-    let gapless_row = setting_row("Gapless playback");
-    let gapless_cb = dom::create_el("input");
-    gapless_cb.set_id("sp-cfg-gapless");
-    dom::set_attr(&gapless_cb, "type", "checkbox");
-    dom::append(&gapless_row, &gapless_cb);
-    dom::append(&settings, &gapless_row);
+    let build_row = setting_row("Soloist build");
+    let build_text = dom::create_div();
+    build_text.set_id("sp-engine-build");
+    dom::set_class(&build_text, "text-muted text-sm");
+    dom::append(&build_row, &build_text);
+    dom::append(&settings, &build_row);
 
-    // Normalisation
-    let norm_row = setting_row("Volume normalisation");
-    let norm_cb = dom::create_el("input");
-    norm_cb.set_id("sp-cfg-normalisation");
-    dom::set_attr(&norm_cb, "type", "checkbox");
-    dom::append(&norm_row, &norm_cb);
-    dom::append(&settings, &norm_row);
+    // API key: write-only, the speaker never sends it back
+    let key_row = setting_row("API key");
+    let key_input = dom::create_el("input");
+    key_input.set_id("sp-api-key");
+    dom::set_attr(&key_input, "type", "password");
+    dom::set_attr(&key_input, "autocomplete", "off");
+    dom::set_class(&key_input, "input");
+    dom::set_style(&key_input, "width", "180px");
+    dom::append(&key_row, &key_input);
+    dom::append(&settings, &key_row);
 
-    // Normalisation type
-    let ntype_row = setting_row("Normalisation type");
-    let ntype_sel = dom::create_el("select");
-    ntype_sel.set_id("sp-cfg-norm-type");
-    dom::set_class(&ntype_sel, "input");
-    dom::set_style(&ntype_sel, "width", "120px");
-    for (val, label) in &[("auto", "Auto"), ("album", "Album"), ("track", "Track")] {
-        let o = dom::create_el("option");
-        dom::set_attr(&o, "value", val);
-        dom::set_text(&o, label);
-        dom::append(&ntype_sel, &o);
-    }
-    dom::append(&ntype_row, &ntype_sel);
-    dom::append(&settings, &ntype_row);
-
-    // Pregain
-    let pregain_row = setting_row("Pregain");
-    let pregain_wrap = dom::create_div();
-    dom::set_class(&pregain_wrap, "flex items-center gap-8");
-    let pregain_slider = dom::create_el("input");
-    pregain_slider.set_id("sp-cfg-pregain");
-    dom::set_attr(&pregain_slider, "type", "range");
-    dom::set_attr(&pregain_slider, "min", "-10");
-    dom::set_attr(&pregain_slider, "max", "10");
-    dom::set_attr(&pregain_slider, "step", "0.5");
-    dom::set_attr(&pregain_slider, "value", "0");
-    dom::set_style(&pregain_slider, "width", "80px");
-    dom::on_input(&pregain_slider, |val| {
-        if let Some(el) = dom::get_el("sp-cfg-pregain-label") {
-            dom::set_text(&el, &format!("{} dB", val));
-        }
-    });
-    let pregain_label = dom::create_div();
-    pregain_label.set_id("sp-cfg-pregain-label");
-    dom::set_class(&pregain_label, "text-muted text-sm");
-    dom::set_style(&pregain_label, "min-width", "44px");
-    dom::set_text(&pregain_label, "0 dB");
-    dom::append(&pregain_wrap, &pregain_slider);
-    dom::append(&pregain_wrap, &pregain_label);
-    dom::append(&pregain_row, &pregain_wrap);
-    dom::append(&settings, &pregain_row);
-
-    // Note
     let note = dom::create_div();
     dom::set_class(&note, "text-muted text-sm mt-8 mb-8");
-    dom::set_text(&note, "Changes apply on next Spotify restart");
+    dom::set_text(
+        &note,
+        "Soloist needs an API key from a Spotify Premium account (developer.spotify.com/dashboard/soloist). Once it runs, anyone can play to it.",
+    );
     dom::append(&settings, &note);
 
-    // Save button
-    let save_btn = dom::el("button", "sp-save-btn", Some("Save"));
-    dom::on_click(&save_btn, save_spotify_settings);
+    let save_btn = dom::el("button", "sp-save-btn", Some("Save key"));
+    dom::on_click(&save_btn, save_api_key);
     dom::append(&settings, &save_btn);
 
     dom::append(&card, &settings);
@@ -747,28 +678,20 @@ pub fn update() {
             }
         }
 
-        // Settings from config — once per page visit
-        let already_loaded = SETTINGS_LOADED.with(|s| *s.borrow());
-        if !already_loaded {
-            if let Some(ref config) = s.config {
-                set_select_value("sp-cfg-bitrate", &config.spotify_bitrate);
-                set_checkbox_checked("sp-cfg-gapless", config.spotify_gapless);
-                set_checkbox_checked("sp-cfg-normalisation", config.spotify_normalisation);
-                set_select_value("sp-cfg-norm-type", &config.spotify_normalisation_type);
-                if let Some(el) = dom::get_el("sp-cfg-pregain") {
-                    let _ = js_sys::Reflect::set(
-                        &el,
-                        &"value".into(),
-                        &config.spotify_normalisation_pregain_db.to_string().into(),
-                    );
-                }
-                if let Some(el) = dom::get_el("sp-cfg-pregain-label") {
-                    dom::set_text(
-                        &el,
-                        &format!("{} dB", config.spotify_normalisation_pregain_db),
-                    );
-                }
-                SETTINGS_LOADED.with(|s| *s.borrow_mut() = true);
+        // Soloist's own state, build and key
+        if let Some(st) = status {
+            set_text_if_changed("sp-engine-state", &engine_state_text(&st.engine));
+            set_text_if_changed("sp-engine-build", &engine_build_text(&st.engine));
+            if let Some(el) = dom::get_el("sp-api-key") {
+                dom::set_attr(
+                    &el,
+                    "placeholder",
+                    if st.engine.api_key_set {
+                        "Stored; paste to replace"
+                    } else {
+                        "Paste the key"
+                    },
+                );
             }
         }
 
@@ -846,25 +769,61 @@ fn set_vol_fill(val: u8) {
     }
 }
 
-fn save_spotify_settings() {
-    crate::state::with(|s| {
-        if let Some(ref config) = s.config {
-            let mut cfg = config.clone();
-            if let Some(v) = get_input_value("sp-cfg-bitrate") {
-                cfg.spotify_bitrate = v;
-            }
-            cfg.spotify_gapless = get_checkbox_checked("sp-cfg-gapless");
-            cfg.spotify_normalisation = get_checkbox_checked("sp-cfg-normalisation");
-            if let Some(v) = get_input_value("sp-cfg-norm-type") {
-                cfg.spotify_normalisation_type = v;
-            }
-            if let Some(v) = get_input_value("sp-cfg-pregain") {
-                cfg.spotify_normalisation_pregain_db = v.parse().unwrap_or(0.0);
-            }
-            crate::ws::send_msg(&ClientMsg::SaveConfig(Box::new(cfg)));
-            crate::components::toast::success("Spotify settings saved");
-        }
-    });
+/// Send the API key in the key field to the speaker, then clear the field.
+fn save_api_key() {
+    let Some(key) = get_input_value("sp-api-key") else {
+        return;
+    };
+    let key = key.trim().to_string();
+    if key.is_empty() {
+        crate::components::toast::error("Paste the Soloist API key first");
+        return;
+    }
+    crate::ws::send_msg(&ClientMsg::SpotifyControl(
+        encore_common::protocol::SpotifyAction::SetApiKey {
+            key: encore_common::protocol::SecretString(key),
+        },
+    ));
+    if let Some(el) = dom::get_el("sp-api-key") {
+        let _ = js_sys::Reflect::set(&el, &"value".into(), &"".into());
+    }
+    crate::components::toast::success("API key sent to the speaker");
+}
+
+/// The Status row: Soloist's state in words, and its latest message.
+fn engine_state_text(e: &encore_common::protocol::SpotifyEngineStatus) -> String {
+    let state = match e.state.as_str() {
+        "ready" => "Ready",
+        "waiting_for_login" => "Waiting for sign-in",
+        "no_key" => "No API key",
+        "downloading" => "Downloading Soloist",
+        "starting" => "Starting",
+        "suspended" => "Grouped: another speaker plays Spotify",
+        "stopped" => "Off",
+        "error" => "Problem",
+        "" => "Unknown",
+        other => other,
+    };
+    if e.message.is_empty() {
+        state.to_string()
+    } else {
+        format!("{state}. {}", e.message)
+    }
+}
+
+/// The Soloist build row: the version and how long the build has left.
+fn engine_build_text(e: &encore_common::protocol::SpotifyEngineStatus) -> String {
+    if e.version.is_empty() {
+        return "Not downloaded yet".to_string();
+    }
+    // "soloist 1.4.0.24 build 1795996873 (20261130) …" → "1.4.0.24"
+    let short = e.version.split_whitespace().nth(1).unwrap_or(&e.version);
+    match e.expires_in_days {
+        d if d < 0 => format!("{short}, expiry unknown"),
+        0 => format!("{short}, expired; updating"),
+        1 => format!("{short}, 1 day left"),
+        d => format!("{short}, {d} days left"),
+    }
 }
 
 #[cfg(test)]
@@ -877,6 +836,31 @@ mod tests {
         assert_eq!(seek_valuetext(83_000, 225_000), "1:23 of 3:45");
         assert_eq!(seek_valuetext(0, 0), "0:00 of 0:00");
         assert_eq!(seek_valuetext(5_000, 65_000), "0:05 of 1:05");
+    }
+
+    #[test]
+    fn engine_texts_read_well() {
+        use encore_common::protocol::SpotifyEngineStatus;
+        let mut e = SpotifyEngineStatus {
+            state: "ready".into(),
+            api_key_set: true,
+            version: "soloist 1.4.0.24 build 1795996873 (20261130) (gcedbef4d51) (linux/arm)"
+                .into(),
+            expires_in_days: 89,
+            message: String::new(),
+        };
+        assert_eq!(engine_state_text(&e), "Ready");
+        assert_eq!(engine_build_text(&e), "1.4.0.24, 89 days left");
+        e.state = "no_key".into();
+        e.message = "Add a Soloist API key in the Spotify settings.".into();
+        assert_eq!(
+            engine_state_text(&e),
+            "No API key. Add a Soloist API key in the Spotify settings."
+        );
+        e.expires_in_days = 1;
+        assert_eq!(engine_build_text(&e), "1.4.0.24, 1 day left");
+        e.version.clear();
+        assert_eq!(engine_build_text(&e), "Not downloaded yet");
     }
 
     #[test]

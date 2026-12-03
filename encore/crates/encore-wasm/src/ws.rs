@@ -75,6 +75,9 @@ fn do_connect(backoff_ms: i32) {
         send_msg(&ClientMsg::RequestConfig);
         send_msg(&ClientMsg::RequestNetworkState);
         send_msg(&ClientMsg::RequestAudioState);
+        send_msg(&ClientMsg::SpotifyControl(
+            encore_common::protocol::SpotifyAction::RequestStatus,
+        ));
     }) as Box<dyn FnMut(JsValue)>);
     ws.set_onopen(Some(onopen.as_ref().unchecked_ref()));
     onopen.forget();

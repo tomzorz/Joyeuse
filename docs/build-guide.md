@@ -25,13 +25,21 @@ wsl.exe -- bash -c "..."
 
 ### Install Build Dependencies (on Windows)
 
-Only needed for firmware packaging (SquashFS tools):
+Only needed for firmware packaging (SquashFS tools, and mmdebstrap with binutils and gpg for the Soloist userspace):
 
 ```bash
 wsl.exe -d Ubuntu -u root -- bash -c "
 apt-get update
-apt-get install -y squashfs-tools python3
+apt-get install -y squashfs-tools python3 mmdebstrap binutils gpg
 "
+```
+
+Ubuntu 24.04's `debian-archive-keyring` (2023.4) predates the keys that sign Debian 13 (trixie), so mmdebstrap cannot verify trixie with it. Install Debian's own keyring package, 2025.1 or later, and check it against the SHA-256 that trixie's package index lists for it:
+
+```bash
+curl -fsSLO https://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb
+echo "9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac  debian-archive-keyring_2025.1_all.deb" | sha256sum -c -
+sudo dpkg -i debian-archive-keyring_2025.1_all.deb
 ```
 
 ### Install Rust Toolchain
@@ -124,8 +132,9 @@ This runs in WSL and:
 1. Extracts the stock rootfs from 83_IMAGE
 2. Removes Cortana, Microsoft services, and bloat (~45MB stripped)
 3. Copies the rootfs overlay (Encore binary, init scripts, web UI)
-4. Builds a new SquashFS (must fit in 84.8MB NAND partition)
-5. Packages it into 83_IMAGE with correct CRC32
+4. Adds the Soloist userspace: `scripts/build/build_soloist_root.sh` makes a minimal Debian 13 armhf tree (glibc, PulseAudio, curl, CA certificates, about 33 MB) with mmdebstrap, which needs network access to deb.debian.org. It is cached in the work directory and rebuilt only when that script changes. Spotify Soloist itself is never in the image; the speaker downloads it.
+5. Builds a new SquashFS (must fit in 84.8MB NAND partition)
+6. Packages it into 83_IMAGE with correct CRC32
 
 Output:
 - `build/firmware/83_IMAGE` — full image for USB boot flashing

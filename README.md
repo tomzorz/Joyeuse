@@ -67,9 +67,9 @@ now is to be a foundation other people can learn from and build on.
 
 ### Spotify Connect
 
-The Invoke appears as a Spotify Connect device on your network, built on
-[librespot](https://github.com/librespot-org/librespot). Open Spotify on any device, pick
-the speaker, and play.
+The Invoke appears as a Spotify Connect device on your network through [Spotify Soloist](https://developer.spotify.com/documentation/soloist), Spotify's own headless Connect client. Soloist needs an API key, which a Spotify Premium account creates on Spotify's developer dashboard (developer.spotify.com/dashboard/soloist). Paste it into the dashboard's Spotify settings, or send it with `curl -k -X POST --data-binary @soloist-key.txt https://<speaker>/api/spotify/key`, then pick the speaker in the Spotify app once to sign it in. After that anyone on the network can play to it, Free accounts included. The Spotify volume slider is the speaker's volume, the same as the ring.
+
+Spotify does not allow Soloist to be redistributed, so it is not in the firmware: the speaker downloads it from Spotify's CDN. Each build stops working 90 days after it was made, so the speaker checks daily for a new one and installs it, restarting Soloist when nothing is playing. Soloist runs in a small Debian userspace that the firmware build adds (glibc, PulseAudio, curl), because the stock rootfs is too old for it. Encore used librespot before; Spotify no longer plays through librespot for accounts created after a cutoff in 2024/2025.
 
 ### Bluetooth A2DP
 
@@ -190,7 +190,7 @@ about 20% across both cores.
 | Network | WiFi (wpa_supplicant), access point, firewall, mDNS | Yes |
 | Web | HTTPS server, REST API, WebSocket, embedded WASM dashboard | Yes |
 | Watchdog | SoC hardware watchdog, 10 s pet interval (the MCU has no watchdog of its own) | Yes |
-| Spotify | Spotify Connect via librespot | |
+| Spotify | Spotify Connect via Spotify Soloist, downloaded from Spotify and run in a Debian userspace | |
 | Bluetooth | A2DP sink: aptX HD, aptX, SBC over raw kernel sockets | |
 | Wyoming | Voice satellite (TCP port 10700), mic streaming | |
 | Home Assistant | MQTT bridge with auto-discovery | |
@@ -326,8 +326,7 @@ extend the platform:
 
 ## Credits
 
-Built on [librespot](https://github.com/librespot-org/librespot),
-[Tokio](https://tokio.rs/) and [Axum](https://github.com/tokio-rs/axum),
+Built on [Tokio](https://tokio.rs/) and [Axum](https://github.com/tokio-rs/axum),
 [boringtun](https://github.com/cloudflare/boringtun),
 [wasm-pack](https://rustwasm.github.io/wasm-pack/), and [Zig](https://ziglang.org/) for
 cross-compilation.

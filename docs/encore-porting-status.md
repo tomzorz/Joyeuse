@@ -69,7 +69,7 @@ via its `SubsystemManager`.
 | `dsp-client` | `/usr/bin/dsp-client` | 700 KB | :white_check_mark: | `mcu/dsp.rs` (SPI firmware upload) |
 | `audio-ui` | `/usr/bin/audio-ui` | 1.4 MB | :white_check_mark: | `audio/subsystem.rs` (mixer, PCM, ALSA ctl) |
 | `connection-manager` | `/usr/bin/connection-manager` | 144 KB | :white_check_mark: | `network/` (wpa_supplicant, state) |
-| `spotify` | `/usr/bin/spotify` | 368 KB | :white_check_mark: | `spotify.rs` (librespot in-process) |
+| `spotify` | `/usr/bin/spotify` | 368 KB | :white_check_mark: | `spotify/` (Spotify Soloist, downloaded, in a Debian userspace) |
 | `music-source-manager` | `/usr/bin/music-source-manager` | ? | :no_entry: | — (media routing; not needed with single mixer) |
 | `bluetooth` | `/usr/bin/bluetooth` | 728 KB | :white_check_mark: | `bluetooth/` (raw kernel sockets — HCI mgmt + L2CAP, aptX HD + aptX + SBC) |
 | `cortana-harness` | `/usr/bin/cortana-harness` | 99 KB | :no_entry: | Wyoming replaces Cortana |
@@ -293,7 +293,7 @@ These are stock binaries that Encore (or the boot chain) still depends on.
 | `ha_bridge.py` | ~1400 lines | :white_check_mark: | `homeassistant.rs` |
 | `wyoming_satellite.py` | ~1300 lines | :white_check_mark: | `wyoming/` |
 | `bt_audio.py` | ~800 lines | :white_check_mark: | `bluetooth/` (raw kernel sockets — HCI mgmt + L2CAP, aptX HD + aptX + SBC) |
-| `start_librespot.sh` | ~100 lines | :white_check_mark: | `spotify.rs` (librespot in-process) |
+| `start_librespot.sh` | ~100 lines | :white_check_mark: | `spotify/` (Spotify Soloist, supervised) |
 | `spotify_event.sh` | ~20 lines | :white_check_mark: | `spotify.rs` (event handling in-process) |
 
 ---
@@ -307,7 +307,7 @@ These are stock binaries that Encore (or the boot chain) still depends on.
 | WiFi AP mode | `hostapd` + `start_ap.sh` | :red_circle: Shell | Encore relies on boot script |
 | DNS/DHCP (AP mode) | `dnsmasq` | :red_circle: Shell | Boot script handles |
 | Firewall | `iptables` | :red_circle: Missing | `network/firewall.rs` exists but can't run |
-| mDNS (Spotify discovery) | `mdnsd` (stock) + librespot | :white_check_mark: | librespot handles mDNS |
+| mDNS (Spotify discovery) | `mdnsd` (stock) + librespot | :white_check_mark: | Spotify Soloist advertises itself |
 | DNS resolution fix | `auto_wifi_firewall.sh` | :red_circle: Shell | Writes gateway IP to `/etc/resolv.conf` |
 
 ### USB RNDIS network gadget — :white_check_mark: Working (verified on hardware 2026-06-17)

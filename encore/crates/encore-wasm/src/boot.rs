@@ -145,6 +145,7 @@ fn boot_demo() {
                 is_explicit: false,
             }),
             connected_user: Some("demo".into()),
+            engine: Default::default(),
         });
 
         s.master_volume = 42;

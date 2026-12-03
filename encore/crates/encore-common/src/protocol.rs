@@ -30,6 +30,18 @@ pub enum SourceId {
     System,
 }
 
+/// A secret string, such as an API key. Its `Debug` form never shows the
+/// value, so a message that carries one can be logged with `{:?}` safely.
+#[derive(Archive, Serialize, Deserialize, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct SecretString(pub String);
+
+impl std::fmt::Debug for SecretString {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
 /// Spotify playback actions
 #[derive(Archive, Serialize, Deserialize, Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind")]
@@ -38,12 +50,32 @@ pub enum SpotifyAction {
     Pause,
     Next,
     Previous,
-    SetVolume { level: u8 },
-    Seek { position_ms: u32 },
-    Shuffle { enabled: bool },
-    Repeat { enabled: bool },
-    RepeatTrack { enabled: bool },
-    SetEnabled { enabled: bool },
+    SetVolume {
+        level: u8,
+    },
+    Seek {
+        position_ms: u32,
+    },
+    Shuffle {
+        enabled: bool,
+    },
+    Repeat {
+        enabled: bool,
+    },
+    RepeatTrack {
+        enabled: bool,
+    },
+    SetEnabled {
+        enabled: bool,
+    },
+    /// Store the Spotify Soloist API key on the speaker (Soloist's own store,
+    /// through `soloist setup-api-key`). Nothing ever reads it back out.
+    SetApiKey {
+        key: SecretString,
+    },
+    /// Ask the speaker to (re)broadcast its current SpotifyStatus now, so a
+    /// freshly opened dashboard fills in without waiting for the next change.
+    RequestStatus,
 }
 
 /// Bluetooth control actions
@@ -353,6 +385,28 @@ pub struct SpotifyStatus {
     pub track: Option<TrackInfo>,
     #[serde(default)]
     pub connected_user: Option<String>,
+    /// How the Spotify engine (Soloist) itself is doing, apart from playback.
+    #[serde(default)]
+    pub engine: SpotifyEngineStatus,
+}
+
+/// State of the Spotify engine: Spotify Soloist, its download, key and login.
+#[derive(
+    Archive, Serialize, Deserialize, Debug, Clone, Default, serde::Serialize, serde::Deserialize,
+)]
+pub struct SpotifyEngineStatus {
+    /// `starting`, `no_key`, `downloading`, `waiting_for_login`, `ready`,
+    /// `suspended` (a group follower), `stopped` or `error`.
+    pub state: String,
+    /// Whether an API key is stored. The key itself is never sent out.
+    pub api_key_set: bool,
+    /// The installed Soloist build, as `soloist --version` prints it.
+    pub version: String,
+    /// Days until the installed build stops working (Spotify's builds
+    /// expire 90 days after they are built); -1 while unknown.
+    pub expires_in_days: i32,
+    /// The latest problem, for the dashboard; empty when there is none.
+    pub message: String,
 }
 
 /// Bluetooth event
@@ -787,11 +841,6 @@ pub struct EncoreConfig {
     #[serde(default = "crate::config::default_max_volume_reg")]
     pub max_volume_reg: u8,
     pub spotify_enabled: bool,
-    pub spotify_bitrate: String,
-    pub spotify_gapless: bool,
-    pub spotify_normalisation: bool,
-    pub spotify_normalisation_type: String,
-    pub spotify_normalisation_pregain_db: f32,
     pub bluetooth_enabled: bool,
     pub bluetooth_discoverable: bool,
     pub bluetooth_mesh_enabled: bool,
@@ -843,11 +892,6 @@ impl EncoreConfig {
             volume_ring_step: cfg.audio.volume_ring_step,
             max_volume_reg: cfg.audio.max_volume_reg,
             spotify_enabled: cfg.spotify.enabled,
-            spotify_bitrate: cfg.spotify.bitrate.clone(),
-            spotify_gapless: cfg.spotify.gapless,
-            spotify_normalisation: cfg.spotify.normalisation,
-            spotify_normalisation_type: cfg.spotify.normalisation_type.clone(),
-            spotify_normalisation_pregain_db: cfg.spotify.normalisation_pregain_db,
             bluetooth_enabled: cfg.bluetooth.enabled,
             bluetooth_discoverable: cfg.bluetooth.discoverable,
             bluetooth_mesh_enabled: cfg.bluetooth.mesh_enabled,
@@ -896,13 +940,13 @@ impl EncoreConfig {
 
     /// Convert protocol EncoreConfig back to EncoreConfigFile for saving.
     /// Merges onto an existing file config to preserve fields not exposed
-    /// in the protocol (e.g. spotify.cache_path, debug.overrides).
+    /// in the protocol (e.g. debug.overrides).
     pub fn to_file(&self) -> EncoreConfigFile {
         self.to_file_merge(&crate::config::EncoreConfigFile::default())
     }
 
     /// Merge protocol config onto an existing EncoreConfigFile, preserving
-    /// fields that the dashboard doesn't edit (cache_path, overrides).
+    /// fields that the dashboard doesn't edit (overrides).
     pub fn to_file_merge(&self, existing: &EncoreConfigFile) -> EncoreConfigFile {
         use crate::config::*;
         EncoreConfigFile {
@@ -928,12 +972,6 @@ impl EncoreConfig {
             drc: existing.drc.clone(),
             spotify: SpotifyConfig {
                 enabled: self.spotify_enabled,
-                cache_path: existing.spotify.cache_path.clone(),
-                bitrate: self.spotify_bitrate.clone(),
-                gapless: self.spotify_gapless,
-                normalisation: self.spotify_normalisation,
-                normalisation_type: self.spotify_normalisation_type.clone(),
-                normalisation_pregain_db: self.spotify_normalisation_pregain_db,
             },
             bluetooth: BluetoothConfig {
                 enabled: self.bluetooth_enabled,
@@ -1306,8 +1344,17 @@ mod tests {
                 is_explicit: false,
             }),
             connected_user: Some("testuser".into()),
+            engine: SpotifyEngineStatus {
+                state: "ready".into(),
+                api_key_set: true,
+                version: "soloist 1.4.0.24".into(),
+                expires_in_days: 89,
+                message: String::new(),
+            },
         };
         let rt: SpotifyStatus = rkyv_rt!(&status, SpotifyStatus);
+        assert_eq!(rt.engine.state, "ready");
+        assert_eq!(rt.engine.expires_in_days, 89);
         assert!(rt.is_playing);
         assert!(rt.shuffle);
         assert!(!rt.repeat_context);
@@ -1334,6 +1381,7 @@ mod tests {
             duration_ms: 0,
             track: None,
             connected_user: None,
+            engine: SpotifyEngineStatus::default(),
         };
         let rt2: SpotifyStatus = rkyv_rt!(&empty, SpotifyStatus);
         assert!(!rt2.is_playing);
@@ -1477,6 +1525,7 @@ mod tests {
                     is_explicit: false,
                 }),
                 connected_user: Some("user123".into()),
+                engine: SpotifyEngineStatus::default(),
             }),
             ServerMsg::EqState(EqState::default()),
             ServerMsg::DrcState(DrcState::default()),
@@ -1651,11 +1700,6 @@ mod tests {
         assert_eq!(cfg.device_name, "Encore");
         assert_eq!(cfg.spotify_enabled, from_file.spotify_enabled);
         assert!(cfg.spotify_enabled);
-        assert_eq!(cfg.spotify_bitrate, "320");
-        assert!(cfg.spotify_gapless);
-        assert!(!cfg.spotify_normalisation);
-        assert_eq!(cfg.spotify_normalisation_type, "auto");
-        assert_eq!(cfg.spotify_normalisation_pregain_db, 0.0);
         assert!(cfg.bluetooth_enabled);
         assert!(cfg.bluetooth_discoverable);
         assert_eq!(cfg.master_volume, 70);
@@ -1690,13 +1734,7 @@ mod tests {
             },
             eq: crate::config::EqConfig::default(),
             drc: crate::config::DrcConfig::default(),
-            spotify: crate::config::SpotifyConfig {
-                enabled: true,
-                bitrate: "160".into(),
-                normalisation: true,
-                normalisation_pregain_db: -2.5,
-                ..Default::default()
-            },
+            spotify: crate::config::SpotifyConfig { enabled: true },
             bluetooth: crate::config::BluetoothConfig {
                 enabled: true,
                 discoverable: false,
@@ -1738,9 +1776,6 @@ mod tests {
         assert_eq!(proto.device_name, "Test");
         assert_eq!(proto.master_volume, 50);
         assert!(proto.spotify_enabled);
-        assert_eq!(proto.spotify_bitrate, "160");
-        assert!(proto.spotify_normalisation);
-        assert!((proto.spotify_normalisation_pregain_db - (-2.5)).abs() < f32::EPSILON);
         assert!(!proto.bluetooth_discoverable);
         assert_eq!(proto.mqtt_host.as_deref(), Some("mqtt.local"));
         assert_eq!(proto.wyoming_port, Some(10300));
@@ -1751,9 +1786,6 @@ mod tests {
         assert_eq!(back.device.name, "Test");
         assert_eq!(back.audio.master_volume, 50);
         assert!(back.spotify.enabled);
-        assert_eq!(back.spotify.bitrate, "160");
-        assert!(back.spotify.normalisation);
-        assert!((back.spotify.normalisation_pregain_db - (-2.5)).abs() < f32::EPSILON);
         assert!(!back.bluetooth.discoverable);
         assert_eq!(back.homeassistant.mqtt_host.as_deref(), Some("mqtt.local"));
         assert_eq!(back.wyoming.server_port, Some(10300));
@@ -2315,10 +2347,6 @@ mod tests {
                 dsp_power_gate: true,
                 ..Default::default()
             },
-            spotify: SpotifyConfig {
-                cache_path: Some("/lsync/spotify-cache".into()),
-                ..Default::default()
-            },
             group: GroupConfig {
                 peer_id: Some("uuid-abc-123".into()),
                 party_mode: true,
@@ -2338,11 +2366,6 @@ mod tests {
         assert_eq!(merged.audio.idle_timeout_secs, 17);
         assert_eq!(merged.audio.standby_timeout_secs, 123);
         assert!(merged.audio.dsp_power_gate);
-        // Spotify cache_path is not in the protocol, so it must be preserved.
-        assert_eq!(
-            merged.spotify.cache_path.as_deref(),
-            Some("/lsync/spotify-cache")
-        );
         // Group peer_id and party_mode are preserved from existing.
         assert_eq!(merged.group.peer_id.as_deref(), Some("uuid-abc-123"));
         assert!(merged.group.party_mode);
@@ -2394,11 +2417,6 @@ mod tests {
             volume_ring_step: 5,
             max_volume_reg: 0x28,
             spotify_enabled: false,
-            spotify_bitrate: "160".into(),
-            spotify_gapless: false,
-            spotify_normalisation: true,
-            spotify_normalisation_type: "album".into(),
-            spotify_normalisation_pregain_db: -3.5,
             bluetooth_enabled: false,
             bluetooth_discoverable: false,
             bluetooth_mesh_enabled: true,

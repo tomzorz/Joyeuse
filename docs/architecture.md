@@ -45,7 +45,7 @@ Encore is a single binary that handles all device functionality. Each subsystem 
 | `network/` | wpa_supplicant control, firewall, AP mode, mDNS (`encore.local`), NTP, DNS management, RPS | yes |
 | `web/` | Axum HTTPS server, REST API, WebSocket, embedded WASM dashboard | yes |
 | `watchdog.rs` | SoC `/dev/watchdog` (10s pet) — MCU has no watchdog | yes |
-| `spotify.rs` | librespot-core integration, mDNS discovery | no |
+| `spotify/` | Spotify Connect through Spotify Soloist: downloads and updates Soloist from Spotify, and supervises it with PulseAudio, a `parec` audio bridge into the mixer and its event trace, all in the Debian userspace at `/usr/lib/encore/soloist-root` | no |
 | `bluetooth/` | A2DP sink (aptX HD + aptX + SBC), raw kernel sockets (no BlueZ) | no |
 | `wyoming/` | Wyoming voice satellite (TCP port 10700) | no |
 | `homeassistant.rs` | MQTT bridge via rumqttc | no |

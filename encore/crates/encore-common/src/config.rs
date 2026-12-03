@@ -293,34 +293,19 @@ impl DrcConfig {
     }
 }
 
+/// Spotify Connect through Spotify Soloist. Soloist streams at the quality the
+/// account allows and has no bitrate or normalisation settings of its own, so
+/// the librespot-era keys (`bitrate`, `gapless`, `normalisation*`,
+/// `cache_path`) are ignored when an older config.toml still has them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpotifyConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
-    pub cache_path: Option<String>,
-    #[serde(default = "default_bitrate")]
-    pub bitrate: String,
-    #[serde(default = "default_true")]
-    pub gapless: bool,
-    #[serde(default)]
-    pub normalisation: bool,
-    #[serde(default = "default_norm_type")]
-    pub normalisation_type: String,
-    #[serde(default)]
-    pub normalisation_pregain_db: f32,
 }
 
 impl Default for SpotifyConfig {
     fn default() -> Self {
-        Self {
-            enabled: true,
-            cache_path: None,
-            bitrate: default_bitrate(),
-            gapless: true,
-            normalisation: false,
-            normalisation_type: default_norm_type(),
-            normalisation_pregain_db: 0.0,
-        }
+        Self { enabled: true }
     }
 }
 
@@ -554,12 +539,6 @@ fn default_wake_threshold() -> f32 {
 fn default_true() -> bool {
     true
 }
-fn default_bitrate() -> String {
-    "320".into()
-}
-fn default_norm_type() -> String {
-    "auto".into()
-}
 fn default_debug_mode() -> String {
     "production".into()
 }
@@ -571,10 +550,7 @@ impl Default for EncoreConfigFile {
             audio: AudioConfig::default(),
             eq: EqConfig::default(),
             drc: DrcConfig::default(),
-            spotify: SpotifyConfig {
-                enabled: true,
-                ..Default::default()
-            },
+            spotify: SpotifyConfig { enabled: true },
             bluetooth: BluetoothConfig {
                 enabled: true,
                 discoverable: true,
@@ -734,11 +710,6 @@ mod tests {
         assert_eq!(cfg.audio.tts_duck_percent, 80);
         assert_eq!(cfg.audio.volume_ring_step, 2);
         assert!(cfg.spotify.enabled);
-        assert_eq!(cfg.spotify.bitrate, "320");
-        assert!(cfg.spotify.gapless);
-        assert!(!cfg.spotify.normalisation);
-        assert_eq!(cfg.spotify.normalisation_type, "auto");
-        assert_eq!(cfg.spotify.normalisation_pregain_db, 0.0);
         assert!(cfg.bluetooth.enabled);
         assert!(cfg.bluetooth.discoverable);
         assert!(!cfg.homeassistant.enabled);
@@ -809,15 +780,7 @@ mqtt_port = 1883
             },
             eq: EqConfig::default(),
             drc: DrcConfig::default(),
-            spotify: SpotifyConfig {
-                enabled: false,
-                cache_path: Some("/tmp/spotify".into()),
-                bitrate: "160".into(),
-                gapless: false,
-                normalisation: true,
-                normalisation_type: "album".into(),
-                normalisation_pregain_db: -3.0,
-            },
+            spotify: SpotifyConfig { enabled: false },
             bluetooth: BluetoothConfig {
                 enabled: true,
                 discoverable: false,
@@ -858,12 +821,6 @@ mqtt_port = 1883
         assert_eq!(parsed.device.name, "Test Speaker");
         assert_eq!(parsed.audio.master_volume, 42);
         assert!(!parsed.spotify.enabled);
-        assert_eq!(parsed.spotify.cache_path.as_deref(), Some("/tmp/spotify"));
-        assert_eq!(parsed.spotify.bitrate, "160");
-        assert!(!parsed.spotify.gapless);
-        assert!(parsed.spotify.normalisation);
-        assert_eq!(parsed.spotify.normalisation_type, "album");
-        assert!((parsed.spotify.normalisation_pregain_db - (-3.0)).abs() < f32::EPSILON);
         assert!(!parsed.bluetooth.discoverable);
         assert!(parsed.homeassistant.enabled);
         assert_eq!(
@@ -936,14 +893,16 @@ mqtt_port = 1883
     #[test]
     fn section_present_but_field_missing_uses_serde_default() {
         // When [spotify] section exists but `enabled` is omitted,
-        // serde uses field-level default = "default_true" → enabled=true
+        // serde uses field-level default = "default_true" → enabled=true.
+        // The librespot-era keys in it are ignored, not rejected.
         let toml_str = r#"
 [spotify]
 cache_path = "/tmp/spotify"
+bitrate = "160"
+normalisation = true
 "#;
         let cfg: EncoreConfigFile = toml::from_str(toml_str).unwrap();
         assert!(cfg.spotify.enabled); // field-level default kicks in
-        assert_eq!(cfg.spotify.cache_path.as_deref(), Some("/tmp/spotify"));
     }
 
     #[test]

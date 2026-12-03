@@ -41,10 +41,6 @@ pub enum NetworkCmd {
     SetApRequested(bool),
     /// Device name changed — re-register mDNS + DHCP hostname.
     SetDeviceName(String),
-    /// Group coordinator changed the Spotify Connect zone. `advertise=false`
-    /// removes the `_spotify-connect._tcp` advert entirely (follower disappears
-    /// from the picker); `advertise=true` (re)advertises it under `name`.
-    SetSpotifyZone { advertise: bool, name: String },
 }
 
 /// Internal state machine states.
@@ -960,36 +956,6 @@ impl Subsystem for NetworkSubsystem {
                                 // Broadcast updated state (hostname appears in NetworkState)
                                 let proto = self.to_protocol_state(&state);
                                 self.broadcast_state(&proto);
-                            }
-                        }
-                        Some(NetworkCmd::SetSpotifyZone { advertise, name }) => {
-                            // The group coordinator owns the single Spotify Connect
-                            // identity. Rename or remove the `_spotify-connect` mDNS
-                            // entry, then restart the responder (register_mdns is a
-                            // no-op while one exists, so unregister first — mirrors
-                            // SetDeviceName).
-                            let svc_type = "_spotify-connect._tcp";
-                            let current = self
-                                .mdns_services
-                                .iter()
-                                .find(|s| s.service_type == svc_type)
-                                .map(|s| s.instance_name.clone());
-                            let desired = if advertise { Some(name.clone()) } else { None };
-                            if current != desired {
-                                info!("Network: spotify zone {:?} -> {:?}", current, desired);
-                                self.mdns_services.retain(|s| s.service_type != svc_type);
-                                if let Some(n) = desired {
-                                    self.mdns_services.push(mdns::MdnsService {
-                                        service_type: svc_type.into(),
-                                        instance_name: n,
-                                        port: crate::spotify::ZEROCONF_PORT,
-                                        txt: vec!["VERSION=1.0".into(), "CPath=/".into()],
-                                    });
-                                }
-                                self.unregister_mdns();
-                                if matches!(state, NetState::ApConnected { .. } | NetState::WifiOnly { .. }) {
-                                    self.register_mdns();
-                                }
                             }
                         }
                         None => {

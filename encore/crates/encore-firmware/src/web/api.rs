@@ -672,7 +672,8 @@ pub async fn reboot_handler() -> impl axum::response::IntoResponse {
 ///
 /// This is a settings reset, not the stock `/data` wipe: it removes Encore's config
 /// (which holds the WiFi credentials and all settings), the generated
-/// wpa_supplicant.conf and root's authorized SSH keys, then reboots. The device comes
+/// wpa_supplicant.conf, root's authorized SSH keys, and Spotify Soloist's API
+/// key and signed-in account, then reboots. The device comes
 /// back in setup/AP mode with defaults, reachable by the default password only.
 /// Recoverable, and deliberately NOT wired to the physical reset button so it cannot
 /// be triggered by accident.
@@ -682,6 +683,10 @@ pub async fn factory_reset_handler() -> impl axum::response::IntoResponse {
     let _ = std::fs::remove_file("/lsync/encore/config.toml");
     let _ = std::fs::remove_file("/data/wifi/wpa_supplicant.conf");
     let _ = std::fs::remove_file("/lsync/encore/ssh/authorized_keys");
+    // Spotify Soloist's key and the signed-in account; the downloaded build stays.
+    let _ = std::fs::remove_dir_all("/lsync/encore/soloist/data");
+    let _ = std::fs::remove_file("/lsync/encore/soloist/api-key-set");
+    let _ = std::fs::remove_file("/lsync/encore/soloist/pending-api-key");
     let _ = Command::new("sync").output();
 
     tokio::spawn(async {
@@ -690,6 +695,34 @@ pub async fn factory_reset_handler() -> impl axum::response::IntoResponse {
     });
 
     axum::Json(serde_json::json!({ "status": "resetting", "delay_secs": 3 }))
+}
+
+/// POST /api/spotify/key — store the Spotify Soloist API key, sent as the plain
+/// text body. For provisioning scripts; the dashboard sends the same thing over
+/// the WebSocket. The key goes to the Spotify subsystem, which hands it to
+/// Soloist's own store; nothing reads it back out.
+pub async fn spotify_key_handler(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<super::AppState>>,
+    body: String,
+) -> (StatusCode, Json<Value>) {
+    use encore_common::protocol::{ClientMsg, SecretString, SpotifyAction};
+    let key = body.trim();
+    if key.is_empty() || key.len() > 512 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "send the API key as the request body" })),
+        );
+    }
+    let msg = ClientMsg::SpotifyControl(SpotifyAction::SetApiKey {
+        key: SecretString(key.to_string()),
+    });
+    match state.client_tx.send(msg).await {
+        Ok(()) => (StatusCode::ACCEPTED, Json(json!({ "status": "accepted" }))),
+        Err(_) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "the firmware is not taking commands" })),
+        ),
+    }
 }
 
 // ── OTA update ──

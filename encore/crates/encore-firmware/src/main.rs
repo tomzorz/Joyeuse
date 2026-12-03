@@ -417,12 +417,8 @@ async fn main() -> anyhow::Result<()> {
                     port: 80,
                     txt: vec!["VERSION=1.0".into()],
                 },
-                network::mdns::MdnsService {
-                    service_type: "_spotify-connect._tcp".into(),
-                    instance_name: cfg.device.name.clone(),
-                    port: spotify::ZEROCONF_PORT,
-                    txt: vec!["VERSION=1.0".into(), "CPath=/".into()],
-                },
+                // No `_spotify-connect._tcp` here: Spotify Soloist advertises
+                // itself (spotify/mod.rs).
                 network::mdns::MdnsService {
                     service_type: "_encore-group._tcp".into(),
                     instance_name: cfg.device.name.clone(),
@@ -484,6 +480,11 @@ async fn main() -> anyhow::Result<()> {
         // ── Spotify + BT command channels (created early for group wiring) ──
         let (spotify_cmd_tx, spotify_cmd_rx) = mpsc::channel(8);
         let (bt_cmd_tx, bt_cmd_rx) = mpsc::channel(8);
+        // Group → Spotify: the Connect zone `(advertise, name)`; a follower is
+        // not advertised, so Soloist stops and the speaker leaves the picker.
+        let (spotify_zone_tx, spotify_zone_rx) = mpsc::channel::<(bool, String)>(4);
+        // Dashboard renames → Spotify, so Soloist restarts under the new name.
+        let (spotify_name_tx, spotify_name_rx) = mpsc::channel::<String>(4);
 
         // ── Group (multi-speaker sync) ──
         let (group_cmd_tx, group_cmd_rx) = mpsc::channel::<group::GroupCmd>(32);
@@ -539,25 +540,16 @@ async fn main() -> anyhow::Result<()> {
             group_sub.set_bt_name_tx(bt_name_tx);
             group_sub.set_mesh_enabled(cfg.bluetooth.mesh_enabled);
 
-            // Spotify-zone signal: group decides (advertise, zone_name); forward it
-            // to the network subsystem as a NetworkCmd. Mirrors the mDNS→group
-            // forwarder above. Keeps GroupSubsystem free of cfg(linux) network types.
-            let (zone_tx, mut zone_rx) = mpsc::channel::<(bool, String)>(4);
-            group_sub.set_zone_tx(zone_tx);
-            {
-                let net_tx = network_cmd_tx.clone();
-                tokio::spawn(async move {
-                    while let Some((advertise, name)) = zone_rx.recv().await {
-                        let _ = net_tx
-                            .try_send(network::NetworkCmd::SetSpotifyZone { advertise, name });
-                    }
-                });
-            }
+            // Spotify-zone signal: group decides (advertise, zone_name); Spotify
+            // runs Soloist under that name or not at all.
+            group_sub.set_zone_tx(spotify_zone_tx);
 
             mgr.start(Box::new(group_sub));
         }
 
         // ── Spotify Connect ──
+        // Whether Spotify plays, for the top button's play/pause.
+        let spotify_playing = Arc::new(std::sync::atomic::AtomicBool::new(false));
         {
             let cfg = encore_common::config::EncoreConfigFile::load(std::path::Path::new(
                 "/lsync/encore/config.toml",
@@ -572,6 +564,22 @@ async fn main() -> anyhow::Result<()> {
                 );
                 spotify_sub.set_suspend_rx(spotify_suspend_rx);
                 spotify_sub.set_group_tx(group_cmd_tx.clone());
+                spotify_sub.set_zone_rx(spotify_zone_rx);
+                spotify_sub.set_name_rx(spotify_name_rx);
+                spotify_sub.set_initial_volume(cfg.audio.master_volume);
+                spotify_sub.set_playing_flag(spotify_playing.clone());
+                // The Spotify volume slider is the master volume, routed through
+                // the LED subsystem (the volume authority), as for Bluetooth.
+                if let Some(ref ltx) = led_tx {
+                    let (vol_tx, mut vol_rx) = mpsc::channel::<u8>(8);
+                    let ltx = ltx.clone();
+                    tokio::spawn(async move {
+                        while let Some(level) = vol_rx.recv().await {
+                            let _ = ltx.try_send(led::LedCmd::SetVolume(level));
+                        }
+                    });
+                    spotify_sub.set_master_volume_tx(vol_tx);
+                }
                 mgr.start(Box::new(spotify_sub));
             } else {
                 info!("Spotify: disabled in config, skipping");
@@ -821,10 +829,19 @@ async fn main() -> anyhow::Result<()> {
                 while let Some(action) = button_rx.recv().await {
                     match action {
                         led::ButtonAction::PlayPause => {
-                            info!("Button: play/pause");
-                            let _ = spotify_tx_btn.try_send(SpotifyAction::Play);
+                            // A toggle: it used to send play only, so it could
+                            // never pause.
+                            let playing =
+                                spotify_playing.load(std::sync::atomic::Ordering::Relaxed);
+                            let (spotify, group_action) = if playing {
+                                (SpotifyAction::Pause, "pause")
+                            } else {
+                                (SpotifyAction::Play, "play")
+                            };
+                            info!("Button: play/pause ({})", group_action);
+                            let _ = spotify_tx_btn.try_send(spotify);
                             let _ = group_tx_btn.try_send(group::GroupCmd::PlayPause {
-                                action: "play".into(),
+                                action: group_action.into(),
                             });
                         }
                         led::ButtonAction::VoiceTrigger => {
@@ -946,6 +963,7 @@ async fn main() -> anyhow::Result<()> {
                                 encore_common::config::EncoreConfigFile::load(config_path)
                                     .unwrap_or_default();
                             let old_spotify_enabled = existing.spotify.enabled;
+                            let renamed = existing.device.name != device_name;
                             let old_mesh_enabled = existing.bluetooth.mesh_enabled;
                             let mesh_enabled = config.bluetooth_mesh_enabled;
                             let cfg = config.to_file_merge(&existing);
@@ -957,7 +975,11 @@ async fn main() -> anyhow::Result<()> {
                                 if let Some(ref tx) = led_tx_clone {
                                     let _ = tx.try_send(led::LedCmd::SetVolStep(vol_step));
                                 }
-                                // Notify network subsystem if device name changed
+                                // Notify Spotify (Soloist runs under the name) and
+                                // the network subsystem if the device name changed
+                                if renamed {
+                                    let _ = spotify_name_tx.try_send(device_name.clone());
+                                }
                                 let _ = network_cmd_tx
                                     .try_send(network::NetworkCmd::SetDeviceName(device_name));
                                 // Notify Spotify subsystem if enabled state changed

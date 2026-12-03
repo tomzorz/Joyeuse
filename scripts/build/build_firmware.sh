@@ -227,6 +227,27 @@ apply_overlay() {
 }
 
 # =================================================================
+install_soloist_root() {
+    echo ''
+    echo '=== Installing the Soloist userspace ==='
+    # The Debian armhf tree Spotify Soloist runs in (build_soloist_root.sh).
+    # Built once into $WORK and reused until that script changes, since it
+    # downloads about 60 MB of packages.
+    local src="$WORK/soloist-root" stamp
+    stamp=$(sha256sum "$REPO_ROOT/scripts/build/build_soloist_root.sh" | cut -c1-16)
+    if [ ! -d "$src" ] || [ "$(cat "$src.stamp" 2>/dev/null)" != "$stamp" ]; then
+        bash "$REPO_ROOT/scripts/build/build_soloist_root.sh" "$src"
+        echo "$stamp" > "$src.stamp"
+    else
+        echo "  Reusing $src (build_soloist_root.sh unchanged)"
+    fi
+    mkdir -p "$HYBRID/usr/lib/encore"
+    rm -rf "$HYBRID/usr/lib/encore/soloist-root"
+    cp -a "$src" "$HYBRID/usr/lib/encore/soloist-root"
+    echo "  Installed /usr/lib/encore/soloist-root ($(du -sh "$src" | cut -f1))"
+}
+
+# =================================================================
 set_root_password() {
     echo ''
     echo '=== Setting root password ==='
@@ -305,6 +326,7 @@ extract_stock_rootfs
 remove_bloat
 remove_harman_binaries
 apply_overlay
+install_soloist_root
 set_root_password
 fix_ownership
 build_squashfs

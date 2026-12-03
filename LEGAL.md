@@ -138,13 +138,16 @@ taken from your own copy of the vendor image. This project does not distribute t
 share a built image, you are distributing them yourself, including their GPL source
 obligations.
 
+**The Soloist userspace.** A firmware image you build also contains a minimal Debian 13 (trixie) armhf userspace at `/usr/lib/encore/soloist-root`, which `scripts/build/build_soloist_root.sh` makes from Debian's own binary packages, unchanged except for files left out. Its main parts are the GNU C Library (LGPL-2.1-or-later), PulseAudio (LGPL-2.1-or-later), curl (curl license) and the CA certificates (MPL-2.0). Each package's copyright file stays in the tree under `usr/share/doc/`, and `usr/share/encore/soloist-root.packages` lists every package and version that went in; the corresponding source for each is in Debian's archive under that version (sources.debian.org, snapshot.debian.org). This repository holds only the script. As with the vendor parts, if you share a built image, you distribute these packages yourself, with their source obligations.
+
+**Spotify Soloist** is Spotify's proprietary software and its terms forbid redistributing it. It is not part of this repository or of any firmware image: each speaker downloads it from Spotify, and using it is subject to Spotify's terms.
+
 ## Third-Party Software
 
 Encore incorporates or depends on the following open-source projects:
 
 | Project | License | Purpose |
 |---------|---------|---------|
-| [librespot](https://github.com/librespot-org/librespot) | MIT | Spotify Connect protocol implementation |
 | [Tokio](https://github.com/tokio-rs/tokio) | MIT | Asynchronous runtime |
 | [Axum](https://github.com/tokio-rs/axum) | MIT | HTTP/WebSocket server |
 | [nix](https://github.com/nix-rust/nix) | MIT | Unix system call bindings (ALSA PCM, BT sockets) |
@@ -161,10 +164,7 @@ Encore incorporates or depends on the following open-source projects:
 
 The complete Rust dependency list with pinned versions is in `encore/Cargo.toml`. Vendored
 C sources for the Bluetooth codecs are in `encore/crates/encore-firmware/csrc/` with their
-upstream license files preserved alongside the code. Two librespot crates are kept as local
-copies with small patches, `encore/vendor/librespot-audio` and
-`encore/crates/vendored/librespot-discovery`. They are MIT licensed, like the rest of
-librespot, and each keeps librespot's license file next to the code.
+upstream license files preserved alongside the code.
 
 ## Contact
 

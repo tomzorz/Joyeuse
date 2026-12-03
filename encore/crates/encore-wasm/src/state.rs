@@ -265,6 +265,7 @@ mod tests {
             duration_ms: 0,
             track: None,
             connected_user: None,
+            engine: Default::default(),
         }
     }
 
