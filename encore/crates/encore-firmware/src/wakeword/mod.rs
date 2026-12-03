@@ -107,6 +107,105 @@ const DETECTOR_QUEUE: usize = 16;
 #[cfg(target_os = "linux")]
 const STATS_EVERY_SAMPLES: u64 = SAMPLE_RATE * 30;
 
+/// Asks for a recording of what the detector hears (16 kHz mono, after the
+/// DSP), for training wake words on the speaker's own microphones: as root on
+/// the speaker, `echo <seconds> > RECORD_REQUEST`, and the WAV appears at
+/// [`RECORD_OUTPUT`]. Deliberately not on the web API, which has no login:
+/// recording the room must take root on the speaker, not just a place on the
+/// LAN. Flat names in `/run`, like `encore_next`, because nothing creates a
+/// directory there for the shell's `echo` to land in.
+#[cfg(target_os = "linux")]
+const RECORD_REQUEST: &str = "/run/encore_wakeword_record";
+#[cfg(target_os = "linux")]
+const RECORD_OUTPUT: &str = "/run/encore_wakeword.wav";
+#[cfg(target_os = "linux")]
+const RECORD_MAX_SECONDS: u64 = 300;
+
+/// A recording on the detector thread: it looks for a request once a second,
+/// then keeps every block until it has the seconds asked for.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct Recorder {
+    /// While recording: the samples so far and how many are wanted.
+    active: Option<(Vec<i16>, usize)>,
+    next_check: Option<std::time::Instant>,
+}
+
+#[cfg(target_os = "linux")]
+impl Recorder {
+    fn feed(&mut self, audio: &[i16]) {
+        let Some((recorded, wanted)) = &mut self.active else {
+            self.check_request();
+            return;
+        };
+        recorded.extend_from_slice(audio);
+        if recorded.len() < *wanted {
+            return;
+        }
+        recorded.truncate(*wanted);
+        let recorded = std::mem::take(recorded);
+        self.active = None;
+        let seconds = recorded.len() as f64 / SAMPLE_RATE as f64;
+        match write_atomically(std::path::Path::new(RECORD_OUTPUT), &wav_bytes(&recorded)) {
+            Ok(()) => info!("Wake word: recorded {:.0} s to {}", seconds, RECORD_OUTPUT),
+            Err(e) => warn!("Wake word: cannot write the recording: {}", e),
+        }
+    }
+
+    fn check_request(&mut self) {
+        let now = std::time::Instant::now();
+        if self.next_check.is_some_and(|t| now < t) {
+            return;
+        }
+        self.next_check = Some(now + std::time::Duration::from_secs(1));
+        let Ok(request) = std::fs::read_to_string(RECORD_REQUEST) else {
+            return;
+        };
+        let _ = std::fs::remove_file(RECORD_REQUEST);
+        let seconds = request
+            .trim()
+            .parse::<u64>()
+            .unwrap_or(30)
+            .clamp(1, RECORD_MAX_SECONDS);
+        info!(
+            "Wake word: recording {} s of what the detector hears",
+            seconds
+        );
+        let wanted = (seconds * SAMPLE_RATE) as usize;
+        self.active = Some((Vec::with_capacity(wanted), wanted));
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn write_atomically(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    let partial = path.with_extension("part");
+    std::fs::write(&partial, bytes)?;
+    std::fs::rename(&partial, path)
+}
+
+/// 16-bit mono PCM at [`SAMPLE_RATE`] as a WAV file.
+fn wav_bytes(samples: &[i16]) -> Vec<u8> {
+    let rate = SAMPLE_RATE as u32;
+    let data_len = (samples.len() * 2) as u32;
+    let mut bytes = Vec::with_capacity(44 + samples.len() * 2);
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes()); // fmt chunk size
+    bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    bytes.extend_from_slice(&1u16.to_le_bytes()); // mono
+    bytes.extend_from_slice(&rate.to_le_bytes());
+    bytes.extend_from_slice(&(rate * 2).to_le_bytes()); // bytes per second
+    bytes.extend_from_slice(&2u16.to_le_bytes()); // bytes per frame
+    bytes.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_len.to_le_bytes());
+    for sample in samples {
+        bytes.extend_from_slice(&sample.to_le_bytes());
+    }
+    bytes
+}
+
 /// Audio for the detector thread, with the capture clock at its end and the
 /// reset generation it was fed in.
 #[cfg(target_os = "linux")]
@@ -155,7 +254,9 @@ impl DetectorThread {
                 let mut busy = std::time::Duration::ZERO;
                 let mut worst = std::time::Duration::ZERO;
                 let mut samples: u64 = 0;
+                let mut recorder = Recorder::default();
                 while let Ok(block) = rx.recv() {
+                    recorder.feed(&block.audio);
                     let current = generation_seen.load(Ordering::Relaxed);
                     if current != reset_to {
                         detector.reset();
@@ -566,6 +667,24 @@ fn end_session(
 mod tests {
     use super::*;
     use encore_common::config::{WakeMode, WakeWordEntry};
+
+    #[test]
+    fn recordings_are_16_khz_mono_wav() {
+        let bytes = wav_bytes(&[0, 1, -1, i16::MAX]);
+        assert_eq!(bytes.len(), 44 + 8);
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()), 36 + 8);
+        assert_eq!(&bytes[8..16], b"WAVEfmt ");
+        assert_eq!(u16::from_le_bytes([bytes[22], bytes[23]]), 1, "mono");
+        assert_eq!(
+            u32::from_le_bytes(bytes[24..28].try_into().unwrap()),
+            16_000
+        );
+        assert_eq!(u16::from_le_bytes([bytes[34], bytes[35]]), 16, "bits");
+        assert_eq!(&bytes[36..40], b"data");
+        assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()), 8);
+        assert_eq!(i16::from_le_bytes([bytes[50], bytes[51]]), i16::MAX);
+    }
 
     const MS: u64 = SAMPLE_RATE / 1000;
 

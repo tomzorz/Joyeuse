@@ -54,6 +54,18 @@ Licensing: openWakeWord's code and the two feature models are Apache-2.0, but it
 
 Each model hit is logged with its score (`VoiceSession: model hit 'hey_mycroft' (score 0.81)`), and so is each DSP trigger. Synthetic training only approximates real rooms, so watch the log while speaking from where you usually stand, and while music or TV plays, and move `threshold` until misses and false wakes balance. A DSP-gated word can use a lower threshold than a word that listens alone, since the DSP's trigger already filters.
 
+### Recording what the detector hears
+
+A word that scores well on a PC microphone can still miss on the speaker, because the detector hears the DSP's processed beam, not the raw room. To train on that channel, ask the firmware for a recording: writing a number of seconds (1 to 300) to `/run/encore_wakeword_record` starts one within a second, and when it is done the audio lands in `/run/encore_wakeword.wav` as 16 kHz mono 16-bit PCM, exactly the samples the models scored. The detector does the recording, so it works only while at least one wake word is configured and loaded, and it pauses while a voice session streams to Home Assistant (a recording that spans sessions has the gaps cut out, not filled with silence).
+
+```bash
+ssh root@<device-ip> 'echo 60 > /run/encore_wakeword_record'
+# speak for a minute, then:
+ssh root@<device-ip> 'cat /run/encore_wakeword.wav' > speaker.wav
+```
+
+The trigger is a file on purpose: the web API has no login, and recording a room's microphone should take root on the speaker. `/run` is a tmpfs, so a recording does not survive a reboot, and a new one replaces the last.
+
 ## Checking the port against openWakeWord
 
 `scores_match_openwakeword_python` in `wakeword/oww.rs` replays recordings through the Rust pipeline and compares every hop with scores from openWakeWord's own `Model.predict`. It needs a folder that is not in the repository: the two feature models, each word's model, and a `cases.txt` with one line per recording, `<word> <audio.pcm> <expected.txt>`, where the audio is raw 16 kHz s16le and the expected file holds one Python score per 80 ms hop. Point `ENCORE_OWW_FIXTURES` at the folder:
